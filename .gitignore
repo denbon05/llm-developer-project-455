@@ -13,3 +13,13 @@ data/finetune/capture/
 data/finetune/_collected.jsonl
 data/finetune/_generated.jsonl
 data/finetune/sharegpt.json
+
+# A copy of .env kept aside, such as before a run from scratch.
+.env.bak
+
+# local dev
+docs/steps/
+CLAUDE.local.md
+.mcp-inspector.json
+.vscode/
+HANDOFF.md

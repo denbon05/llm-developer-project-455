@@ -22,6 +22,9 @@ except ImportError:  # pragma: no cover
     import httpx
 
 from core import config
+from core.logging import get_logger
+
+logger = get_logger(__name__)
 
 TIMEOUT = 5
 
@@ -80,7 +83,9 @@ class Pep:
             r.raise_for_status()
             body = r.json()
         except httpx.HTTPError:
+            logger.warning("pdp_unavailable", action=action)
             return Decision(False, "pdp_unavailable")
+        logger.info("pdp_decided", action=action, decision=body.get("decision"), reason=body.get("reason"))
         return Decision(allowed=body.get("decision") == "Allow", reason=body.get("reason", ""))
 
     async def prepare(self, card) -> Decision:

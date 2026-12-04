@@ -22,6 +22,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -34,6 +35,8 @@ except ImportError:  # pragma: no cover
 import psutil
 from dotenv import load_dotenv
 from openai import AsyncOpenAI
+
+from inference.providers import use_google_key_header
 
 load_dotenv(ROOT / ".env")
 
@@ -240,7 +243,9 @@ async def main_async(args: argparse.Namespace) -> int:
     system, prompts = load_suite()
     client = AsyncOpenAI(
         base_url=base_url, api_key=api_key or "none", timeout=300,
-        http_client=httpx.AsyncClient(trust_env=False, timeout=300),
+        http_client=httpx.AsyncClient(
+            trust_env=False, timeout=300, event_hooks={"request": [use_google_key_header]}
+        ),
     )
     result = Result()
 
@@ -265,7 +270,8 @@ async def main_async(args: argparse.Namespace) -> int:
     artifact = {
         "label": args.label,
         "provider": provider_name,
-        "endpoint": base_url,
+        # The host only: the rest of a cloud address can hold the account's project id.
+        "endpoint": urlsplit(base_url).netloc,
         "model": model,
         "date": datetime.now().isoformat(timespec="seconds"),
         "clients": args.clients,

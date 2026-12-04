@@ -25,6 +25,9 @@ from mcp.shared.exceptions import MCPError
 
 from app import audit, cards, permissions
 from app.sessions import Session, pep_of
+from core.logging import get_logger, shorten_for_log
+
+logger = get_logger(__name__)
 
 
 def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
@@ -48,6 +51,7 @@ def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
                     int((time.perf_counter() - t0) * 1000),
                 ),
             )
+            logger.info("tool_called", tool=name, outcome=outcome)
 
         try:
             args = json.loads(input_json) if input_json and input_json.strip() else {}
@@ -89,6 +93,7 @@ def wrap_mcp_tool(session: Session, name: str) -> FunctionTool:
             )
 
         log_call(args, "ok")
+        logger.debug("tool_result", tool=name, args=args, result=shorten_for_log(result))
         result = await _maybe_create_card(session, name, result)
         return json.dumps(result, ensure_ascii=False)
 

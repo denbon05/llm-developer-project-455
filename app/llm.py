@@ -20,6 +20,9 @@ from pathlib import Path
 from agents import Agent, AgentOutputSchema, ModelSettings
 
 from core import config
+from core.logging import get_logger, shorten_for_log
+
+logger = get_logger(__name__)
 
 
 def build_agent(name: str, instructions: str, tools: list | None = None, output_type=None):
@@ -113,6 +116,15 @@ async def run_logged(agent, task, *, trace_id: str = ""):
             provider.name, version_of(provider),
             usage.input_tokens or 0, usage.output_tokens or 0, latency_ms,
         ),
+    )
+    logger.info(
+        "agent_finished", agent=agent.name, provider=provider.name, latency_ms=latency_ms,
+        input_tokens=usage.input_tokens, output_tokens=usage.output_tokens,
+    )
+    logger.debug(
+        "agent_text", agent=agent.name,
+        input=shorten_for_log(task if isinstance(task, str) else task[-1].get("content")),
+        output=shorten_for_log(result.final_output),
     )
     return result
 

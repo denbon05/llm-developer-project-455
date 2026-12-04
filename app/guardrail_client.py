@@ -14,6 +14,9 @@ except ImportError:  # pragma: no cover
     import httpx
 
 from core import config
+from core.logging import get_logger
+
+logger = get_logger(__name__)
 
 TIMEOUT = 5
 
@@ -34,11 +37,14 @@ async def check(text: str, mode: str = "input") -> Verdict:
                 f"{config.GUARDRAIL_URL}/check", json={"text": text, "mode": mode}
             )
         if r.status_code == 503:
+            logger.warning("guardrail_unavailable", mode=mode)
             return Verdict(safe=True, available=False)
         r.raise_for_status()
         body = r.json()
     except httpx.HTTPError:
+        logger.warning("guardrail_unavailable", mode=mode)
         return Verdict(safe=True, available=False)
+    logger.info("guardrail_checked", mode=mode, verdict=body.get("verdict"))
     return Verdict(
         safe=body.get("verdict") == "safe",
         category=str(body.get("category") or ""),

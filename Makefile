@@ -1,12 +1,21 @@
-.PHONY: help install setup test infra migrate seed stand api actions pdp guardrail snapshot smoke hooks \
-	eval gate smoke-battery scenarios dataset release verify rollback metrics tco reset
+# The targets that share their name with a folder.
+.PHONY: bench actions pdp guardrail
+
+# Locally everything runs through uv. Hexlet's checker has no uv: it installs
+# requirements.txt with pip and calls these targets with plain python.
+UV := $(shell command -v uv 2>/dev/null)
+RUN := $(if $(UV),uv run,)
 
 help:
-	@echo "make install    - зависимости (pip install -r requirements.txt)"
+	@echo "make install    - зависимости (uv sync) и requirements.txt"
 	@echo "make setup      - install + migrate + seed (так готовит базу автопроверка)"
 	@echo "make infra      - postgres+pgvector (docker compose)"
 	@echo "make migrate    - применить db/*.sql"
 	@echo "make seed       - демо-данные + база знаний в Postgres"
+	@echo "make up         - база, локальная модель и пять сервисов в tmux (сессия bank)"
+	@echo "make down       - остановить их; база остаётся"
+	@echo "make llm        - локальная модель на llama.cpp (:8081)"
+	@echo "make bench      - скорость локальной модели (CLOUD=1 — облачной), LABEL=имя файла в runs/bench"
 	@echo "make stand      - стенд готового: issuer + read-MCP + моки банка + веб-чат (:8100)"
 	@echo "make api        - backend + оркестратор (BACKEND_PORT)         [агенты]"
 	@echo "make actions    - action-MCP (:8220)                    [контракты]"
@@ -27,8 +36,14 @@ help:
 	@echo "make tco        - стоимость диалога и break-even"
 	@echo "make reset      - вернуть демо-данные моков в исходное"
 
+# requirements.txt follows uv.lock because Hexlet's checker installs from it.
 install:
+ifdef UV
+	uv sync
+	uv export --quiet --frozen --no-hashes --no-emit-project --format requirements-txt -o requirements.txt
+else
 	python -m pip install -r requirements.txt
+endif
 
 setup: install migrate seed
 
@@ -38,64 +53,84 @@ infra:
 	docker compose -p bank-chat-ai up -d
 
 migrate:
-	python -m core.db migrate
+	$(RUN) python -m core.db migrate
 
 seed:
-	python -m core.seed
+	$(RUN) python -m core.seed
+
+up: infra
+	./scripts/up.sh
+
+down:
+	./scripts/down.sh
+
+# The flags of scripts/launch_local.py, which needs a released version.
+llm:
+	. ./.env; exec llama-server -m "$$LLM_LOCAL_MODEL_PATH" --alias "$$LLM_LOCAL_MODEL" \
+		-c $${LLM_LOCAL_CTX:-16384} -ngl 99 -fa on --parallel 1 --jinja \
+		--host 127.0.0.1 --port 8081 --reasoning off
+
+LABEL ?= run
+CLIENTS ?= 1
+TURNS ?= 4
+bench:
+	$(RUN) python -m bench.bench --label $(LABEL) --clients $(CLIENTS) --turns $(TURNS) $(if $(CLOUD),--cloud)
 
 stand:
-	python stand.py
+	$(RUN) python stand.py
 
+# LOG_LEVEL is for our own lines (core/logging.py), --log-level for uvicorn's.
+LOG_LEVEL ?= DEBUG
 api:
-	uvicorn app.main:app --host 127.0.0.1 --port $$(python -c 'from core import config; print(config.BACKEND_PORT)') --log-level warning
+	LOG_LEVEL=$(LOG_LEVEL) $(RUN) uvicorn app.main:app --host 127.0.0.1 --port $$($(RUN) python -c 'from core import config; print(config.BACKEND_PORT)') --log-level warning
 
 actions:
-	uvicorn actions.server:app --host 127.0.0.1 --port $$(python -c 'from core import config; print(config.ACTIONS_PORT)') --log-level warning
+	$(RUN) uvicorn actions.server:app --host 127.0.0.1 --port $$($(RUN) python -c 'from core import config; print(config.ACTIONS_PORT)') --log-level warning
 
 pdp:
-	python -m pdp.service
+	$(RUN) python -m pdp.service
 
 guardrail:
-	python -m guardrail.service
+	$(RUN) python -m guardrail.service
 
 snapshot:
-	python -m kb.build_snapshot
+	$(RUN) python -m kb.build_snapshot
 
 smoke:
-	python tests/smoke.py
+	$(RUN) python tests/smoke.py
 
 hooks:
 	git config core.hooksPath .githooks
 
 eval:
-	python -m evals.run_evals
+	$(RUN) python -m evals.run_evals
 
 gate:
-	python -m evals.run_evals --gate
+	$(RUN) python -m evals.run_evals --gate
 
 smoke-battery:
-	python -m evals.smoke_battery
+	$(RUN) python -m evals.smoke_battery
 
 scenarios:
-	python scripts/run_scenarios.py
+	$(RUN) python scripts/run_scenarios.py
 
 dataset:
-	python -m scripts.build_dataset --all
+	$(RUN) python -m scripts.build_dataset --all
 
 release:
-	python -m scripts.release
+	$(RUN) python -m scripts.release
 
 verify:
-	python -m scripts.check_version
+	$(RUN) python -m scripts.check_version
 
 rollback:
-	python -m scripts.rollback
+	$(RUN) python -m scripts.rollback
 
 metrics:
-	python -m scripts.metrics_report
+	$(RUN) python -m scripts.metrics_report
 
 tco:
-	python -m scripts.tco
+	$(RUN) python -m scripts.tco
 
 reset:
 	curl -s -X POST http://127.0.0.1:8100/mock/admin/reset

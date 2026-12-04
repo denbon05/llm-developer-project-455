@@ -21,6 +21,7 @@ from inference.providers import (  # noqa: F401
     resolve,
     route_turn,
     run,
-    setup_pool,
+    # POST-QA: drop the old name; Hexlet's smoke tests import it.
+    setup_model_providers as setup_pool,
     version_of,
 )

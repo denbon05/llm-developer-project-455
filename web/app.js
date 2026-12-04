@@ -12,6 +12,7 @@
 // BACKEND задаёт /config.js стенда из BACKEND_PORT в .env.
 
 const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const log = $('log');
 let sessionId = null;
 let busy = false;
@@ -116,7 +117,7 @@ async function send(text) {
 function handleEvent(ev) {
   if (ev.type === 'plan') addMsg('sys', `план: ${ev.agents.join(' → ')}`);
   else if (ev.type === 'card') addCard(ev.pending_id, ev.card);
-  else if (ev.type === 'reply') addMsg('bot', ev.text, ev.sources ? `источники: ${ev.sources.join(', ')}` : null);
+  else if (ev.type === 'reply') addMsg('bot', ev.text, ev.sources?.length ? `источники: ${ev.sources.join(', ')}` : null);
   else if (ev.type === 'error') addMsg('sys', `ошибка хода: ${ev.detail}`);
 }
 
@@ -128,5 +129,5 @@ $('form').onsubmit = e => {
   $('text').value = '';
   send(text);
 };
-$('user').onchange = () => { location.reload(); };
+$('user').onchange = () => { log.replaceChildren(); openSession(); };
 if (sessionId === null) openSession();

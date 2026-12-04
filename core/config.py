@@ -37,6 +37,10 @@ PDP_URL = f"http://127.0.0.1:{PDP_PORT}"
 GUARDRAIL_PORT = int(os.environ.get("GUARDRAIL_PORT", "8300"))
 GUARDRAIL_URL = f"http://127.0.0.1:{GUARDRAIL_PORT}"
 
+# DEBUG also logs message texts and tool results, personal data included.
+# The default is quiet because smoke tests run the app's code in their own process.
+LOG_LEVEL = os.environ.get("LOG_LEVEL", "WARNING")
+
 PG_DSN = os.environ.get("PG_DSN", "postgresql://bank:bank@127.0.0.1:5434/bank")
 
 TOKEN_TTL_SEC = int(os.environ.get("TOKEN_TTL_SEC", "3600"))

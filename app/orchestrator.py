@@ -12,11 +12,16 @@ import json
 import uuid
 from collections.abc import Awaitable, Callable
 
+from structlog.contextvars import bind_contextvars
+
 from app import audit, cards, guardrail_client, idempotency, planner
 from app.editor import build_editor, editor_task
 from app.llm import run_agent
 from app.sessions import Session, pep_of
 from app.workers import build_workers
+from core.logging import get_logger
+
+logger = get_logger(__name__)
 
 Emit = Callable[[dict], Awaitable[None]]
 
@@ -45,6 +50,9 @@ def _sources_of(runs: list[dict]) -> list[str]:
 async def run_turn(session: Session, message: str, emit: Emit) -> None:
     """Полный ход: guardrail → карточка/план → агенты → guardrail → ответ."""
     session.trace_id = f"tr_{uuid.uuid4().hex[:12]}"
+    bind_contextvars(trace_id=session.trace_id)
+    logger.info("turn_started", login=session.login)
+    logger.debug("client_message", text=message)
 
     # routing хода: трек приклеивает ход к провайдеру
     try:
@@ -97,6 +105,7 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
         editor_run = await run_agent(editor, editor_task(message, runs), trace_id=session.trace_id)
         reply_text, sources = editor_run["report"], _sources_of(runs)
     except Exception as e:  # noqa: BLE001 — пул провайдеров исчерпан: деградация, не ошибка
+        logger.exception("turn_degraded")
         await _degrade_turn(session, message, emit, repr(e)[:160])
         return
 

@@ -20,6 +20,9 @@ from fastapi.responses import StreamingResponse
 
 from app import orchestrator, permissions, sessions
 from core import config
+from core.logging import get_logger
+
+logger = get_logger(__name__)
 
 
 @asynccontextmanager
@@ -97,12 +100,14 @@ async def chat(request: Request) -> StreamingResponse:
         # trace_id хода в каждом событии: eval-раннер связывает ожидания
         # сценария с tool_calls/audit конкретного прогона
         event["trace_id"] = session.trace_id
+        logger.debug("event_sent", **event)
         await queue.put(event)
 
     async def run() -> None:
         try:
             await orchestrator.run_turn(session, message, emit)
         except Exception as e:  # noqa: BLE001 — сбой хода уходит событием, не падает поток
+            logger.exception("turn_failed")
             await emit({"type": "error", "detail": str(e)[:200]})
         finally:
             await queue.put(None)

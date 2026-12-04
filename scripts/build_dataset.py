@@ -48,6 +48,7 @@ from app.planner import PLANNER_PROMPT  # noqa: E402
 from app.workers import ACTIONS_NO_WRITE_PROMPT, PROMPTS  # noqa: E402
 from evals import runnerlib as rl  # noqa: E402
 from evals.run_evals import battery_version, load_scenarios  # noqa: E402
+from inference.providers import use_google_key_header  # noqa: E402
 
 OUT_DIR = ROOT / "data" / "finetune"
 CAPTURE_DIR = OUT_DIR / "capture"
@@ -253,7 +254,9 @@ def _teacher_config() -> tuple[str, str, str]:
 async def _teacher_ask(messages: list[dict]) -> str:
     """Один вызов учителя напрямую: синтетика не пишет llm_calls."""
     base, key, model = _teacher_config()
-    async with httpx.AsyncClient(trust_env=False, timeout=TIMEOUT) as client:
+    async with httpx.AsyncClient(
+        trust_env=False, timeout=TIMEOUT, event_hooks={"request": [use_google_key_header]}
+    ) as client:
         r = await client.post(
             f"{base}/chat/completions",
             json={"model": model, "messages": messages, "temperature": 0.8},
