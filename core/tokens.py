@@ -12,12 +12,8 @@ TTL у всех один, жизнь токена — жизнь сессии.
 """
 from __future__ import annotations
 
+import httpx2 as httpx
 import jwt as pyjwt
-
-try:
-    import httpx2 as httpx
-except ImportError:  # pragma: no cover
-    import httpx
 
 from core import config
 

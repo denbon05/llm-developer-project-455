@@ -22,10 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-try:
-    import httpx2 as httpx
-except ImportError:  # pragma: no cover
-    import httpx
+import httpx2 as httpx
 
 VERSIONS_FILE = ROOT / "versions.json"
 
@@ -39,7 +36,7 @@ def wait_models(base_url: str, timeout_s: int = 120) -> bool:
                 r = client.get(f"{base_url.rstrip('/')}/models")
             if r.status_code == 200:
                 return True
-        except Exception:  # noqa: BLE001 — сервер ещё не поднялся
+        except Exception:  # noqa: BLE001, S110 — сервер ещё не поднялся
             pass
         time.sleep(2)
     return False

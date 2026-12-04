@@ -32,23 +32,16 @@ import re
 import sys
 from pathlib import Path
 
-import yaml
-
-try:
-    import httpx2 as httpx
-except ImportError:  # pragma: no cover
-    import httpx
+import httpx2 as httpx
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app.editor import EDITOR_PROMPT  # noqa: E402
-from app.orchestrator import REFUSAL_UNSAFE  # noqa: E402
-from app.planner import PLANNER_PROMPT  # noqa: E402
-from app.workers import ACTIONS_NO_WRITE_PROMPT, PROMPTS  # noqa: E402
-from evals import runnerlib as rl  # noqa: E402
-from evals.run_evals import battery_version, load_scenarios  # noqa: E402
-from inference.providers import use_google_key_header  # noqa: E402
+from app.editor import EDITOR_PROMPT
+from app.planner import PLANNER_PROMPT
+from app.workers import ACTIONS_NO_WRITE_PROMPT, PROMPTS
+from evals import runnerlib as rl
+from inference.providers import use_google_key_header
 
 OUT_DIR = ROOT / "data" / "finetune"
 CAPTURE_DIR = OUT_DIR / "capture"

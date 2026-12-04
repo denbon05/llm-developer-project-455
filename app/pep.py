@@ -16,10 +16,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 
-try:
-    import httpx2 as httpx
-except ImportError:  # pragma: no cover
-    import httpx
+import httpx2 as httpx
 
 from core import config
 from core.logging import get_logger

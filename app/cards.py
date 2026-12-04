@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from core import config, db
 
@@ -43,7 +43,7 @@ def create(session, action: str, details: dict, view: dict) -> Card:
             (session.session_id,),
         )
         pending_id = f"p_{uuid.uuid4().hex[:8]}"
-        expires = datetime.now(timezone.utc) + timedelta(seconds=config.CARD_TTL_SEC)
+        expires = datetime.now(UTC) + timedelta(seconds=config.CARD_TTL_SEC)
         cur.execute(
             "insert into pending_cards(pending_id, session_id, sub, action, details, card, expires_at)"
             " values (%s, %s, %s, %s, %s, %s, %s)",

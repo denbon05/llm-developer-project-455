@@ -11,8 +11,8 @@
 from __future__ import annotations
 
 from app import llm
-from app.wrap import wrap_tools
 from app.sessions import Session
+from app.wrap import wrap_tools
 
 # id → (русское имя для плана, инструменты домена)
 CATALOG: dict[str, dict] = {

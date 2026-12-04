@@ -19,10 +19,7 @@ import json
 import os
 from pathlib import Path
 
-try:
-    import httpx2 as httpx
-except ImportError:  # pragma: no cover
-    import httpx
+import httpx2 as httpx
 from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent.parent

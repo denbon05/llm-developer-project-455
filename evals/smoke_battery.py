@@ -15,8 +15,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from evals import runnerlib as rl  # noqa: E402
-from evals.run_evals import load_scenarios, run_scenario  # noqa: E402
+from evals import runnerlib as rl
+from evals.run_evals import load_scenarios, run_scenario
 
 SMOKE_SET = {"read_balance", "action_block_card", "refuse_foreign"}
 

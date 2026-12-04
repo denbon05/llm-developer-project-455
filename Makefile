@@ -22,6 +22,8 @@ help:
 	@echo "make pdp        - PDP с политиками Dogwood (:9100)      [права]"
 	@echo "make guardrail  - guardrail-сервис (:8300)              [guardrail]"
 	@echo "make snapshot   - пересчитать векторы базы знаний (сервер эмбеддингов из EMBED_*)"
+	@echo "make lint       - ruff по всему коду"
+	@echo "make typecheck  - basedpyright по всему коду"
 	@echo "make smoke      - проверки по шагам (python tests/smoke.py)"
 	@echo "make hooks      - подключить .githooks (pre-push гоняет гейт)"
 	@echo "make eval       - прогон eval-батареи в runs/"
@@ -40,7 +42,7 @@ help:
 install:
 ifdef UV
 	uv sync
-	uv export --quiet --frozen --no-hashes --no-emit-project --format requirements-txt -o requirements.txt
+	uv export --quiet --frozen --no-default-groups --no-hashes --no-emit-project --format requirements-txt -o requirements.txt
 else
 	python -m pip install -r requirements.txt
 endif
@@ -95,6 +97,12 @@ guardrail:
 
 snapshot:
 	$(RUN) python -m kb.build_snapshot
+
+lint:
+	uv run ruff check .
+
+typecheck:
+	uv run basedpyright
 
 smoke:
 	$(RUN) python tests/smoke.py

@@ -106,7 +106,7 @@ async def chat(request: Request) -> StreamingResponse:
     async def run() -> None:
         try:
             await orchestrator.run_turn(session, message, emit)
-        except Exception as e:  # noqa: BLE001 — сбой хода уходит событием, не падает поток
+        except Exception as e:  # сбой хода уходит событием, не падает поток
             logger.exception("turn_failed")
             await emit({"type": "error", "detail": str(e)[:200]})
         finally:

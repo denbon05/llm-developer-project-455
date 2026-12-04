@@ -23,5 +23,23 @@ dependencies = [
     "pytest==9.2.0",
 ]
 
+[dependency-groups]
+dev = [
+    "basedpyright",
+    "ruff",
+]
+
 [tool.uv]
 package = false
+
+[tool.basedpyright]
+venvPath = "."
+venv = ".venv"
+typeCheckingMode = "standard"
+# Hexlet's file: it stays as Hexlet ships it.
+ignore = ["tests/smoke.py"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+extend-exclude = ["tests/smoke.py"]

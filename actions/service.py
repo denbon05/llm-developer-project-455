@@ -12,12 +12,8 @@ from __future__ import annotations
 
 import json
 
-try:
-    import httpx2 as httpx
-except ImportError:  # pragma: no cover
-    import httpx
+import httpx2 as httpx
 
-from core import config
 from actions.contracts import (
     ActionError,
     normalize_amount,
@@ -26,6 +22,7 @@ from actions.contracts import (
     normalize_period,
     normalize_phone,
 )
+from core import config
 
 TIMEOUT = 10
 

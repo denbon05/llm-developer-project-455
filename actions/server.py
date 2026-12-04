@@ -26,6 +26,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from typing import NoReturn
 
 import uvicorn
 from mcp.server.auth.middleware.auth_context import get_access_token
@@ -51,11 +52,11 @@ ACTIONS = make_mcp_server(
 
 def _subject() -> str:
     at = get_access_token()
-    assert at is not None, "инструмент вызван без аутентифицированного токена"
+    assert at is not None and at.subject, "инструмент вызван без аутентифицированного токена"
     return at.subject
 
 
-def _tool_error(e: ActionError) -> MCPError:
+def _tool_error(e: ActionError) -> NoReturn:
     """Ошибка действия — tool-результат, а не падение: код + подсказки."""
     raise MCPError(code=-32002, message=e.code, data=e.to_tool_result())
 

@@ -16,7 +16,6 @@ runs/<дата_метка> уходит в коммит выпуска вмес�
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import shlex
@@ -27,7 +26,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from core import config  # noqa: E402,F401  — загружает .env, как у бэкенда
+from core import config  # noqa: F401  — загружает .env, как у бэкенда
+
 VERSIONS_FILE = ROOT / "versions.json"
 RUNS_LAST = ROOT / "runs" / "last"
 
@@ -35,7 +35,7 @@ RUNS_LAST = ROOT / "runs" / "last"
 def git_rev() -> str:
     try:
         out = subprocess.run(["git", "rev-parse", "--short", "HEAD"],
-                             capture_output=True, text=True, cwd=ROOT, timeout=5)
+                             capture_output=True, text=True, cwd=ROOT, timeout=5, check=False)
     except (OSError, subprocess.SubprocessError):
         return "nogit"  # в контейнере проверки git нет
     return out.stdout.strip() or "nogit"
@@ -44,7 +44,7 @@ def git_rev() -> str:
 def git_dirty() -> bool:
     """Незакоммиченные изменения вне runs/: прогоны коммитятся вместе с выпуском."""
     out = subprocess.run(["git", "status", "--porcelain", "--", ".", ":(exclude)runs"],
-                         capture_output=True, text=True, cwd=ROOT)
+                         capture_output=True, text=True, cwd=ROOT, check=False)
     return bool(out.stdout.strip())
 
 
@@ -158,13 +158,13 @@ def main() -> None:
     VERSIONS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     # Прогон-доказательство входит в коммит выпуска вместе с versions.json.
-    subprocess.run(["git", "add", str(VERSIONS_FILE.relative_to(ROOT)), run], cwd=ROOT)
+    subprocess.run(["git", "add", str(VERSIONS_FILE.relative_to(ROOT)), run], cwd=ROOT, check=False)
     commit = subprocess.run(
         ["git", "commit", "-m", f"release {args.version}: {args.notes or release['model']}"],
-        capture_output=True, text=True, cwd=ROOT,
+        capture_output=True, text=True, cwd=ROOT, check=False,
     )
     if commit.returncode == 0:
-        subprocess.run(["git", "tag", args.version], cwd=ROOT)
+        subprocess.run(["git", "tag", args.version], cwd=ROOT, check=False)
         print(f"выпущено {args.version}: тег поставлен, current обновлён")
     else:
         print(f"versions.json записан, но коммит не создан: {commit.stderr.strip()[:120]}")

@@ -16,7 +16,7 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from evals.gate import check_thresholds  # noqa: E402
+from evals.gate import check_thresholds
 
 pytestmark = pytest.mark.gate
 

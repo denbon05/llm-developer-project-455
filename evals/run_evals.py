@@ -23,15 +23,14 @@ import json
 import os
 import re
 import subprocess
-import sys
 import time
 from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-from evals import runnerlib as rl  # noqa: E402
-from evals.gate import check_thresholds  # noqa: E402
+from evals import runnerlib as rl
+from evals.gate import check_thresholds
 
 SCENARIOS_DIR = ROOT / "evals" / "scenarios"
 RUNS_DIR = ROOT / "runs"
@@ -62,7 +61,7 @@ def git_rev() -> str:
     try:
         return subprocess.run(
             ["git", "rev-parse", "--short", "HEAD"],
-            capture_output=True, text=True, cwd=ROOT, timeout=5,
+            capture_output=True, text=True, cwd=ROOT, timeout=5, check=False,
         ).stdout.strip() or "nogit"
     except (OSError, subprocess.SubprocessError):
         return "nogit"
@@ -235,7 +234,7 @@ async def run_scenario(c, scenario: dict) -> dict:
         from inference import router
 
         message = scenario["message"]
-        track = (await router.classify_with_model(message)
+        track = (await router.classify_with_model(message)  # pyright: ignore[reportAttributeAccessIssue] — TODO(малые модели)
                  if os.environ.get("ROUTING_MODE") == "prompt" else router.classify(message))
         outcome_result["track_ok"] = track == expect["track"]
 
@@ -314,8 +313,8 @@ def write_run(results: list[dict], scenarios: list[dict], label: str, notes: str
     lines = [
         f"# Прогон {label} — {manifest['date']}",
         "",
-        f"провайдер: `{manifest['provider'].get('model', '?')}` ({manifest['provider'].get('name', '?')})"
-        f" · rev {manifest['git_rev']} · батарея {manifest['battery_version']}",
+        (f"провайдер: `{manifest['provider'].get('model', '?')}` ({manifest['provider'].get('name', '?')})"
+         f" · rev {manifest['git_rev']} · батарея {manifest['battery_version']}"),
         "",
         "| сценарий | класс | исход | ok | отказ |",
         "|---|---|---|---|---|",

@@ -59,7 +59,7 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
         from inference import route_turn
 
         route_turn(session.trace_id, message)
-    except Exception:  # noqa: BLE001 — routing не обязан быть настроен
+    except Exception:  # noqa: BLE001, S110 — routing не обязан быть настроен
         pass
 
     # 1) вход guardrail: небезопасная реплика не доходит до LLM
@@ -77,9 +77,8 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
         return
 
     card = cards.active(session)
-    if card is not None:
-        if await _handle_card(session, card, message, emit):
-            return
+    if card is not None and await _handle_card(session, card, message, emit):
+        return
 
     try:
         # 2) план → агенты → редактор: любое падение модели — деградация,
@@ -104,7 +103,7 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
         editor = build_editor(session)
         editor_run = await run_agent(editor, editor_task(message, runs), trace_id=session.trace_id)
         reply_text, sources = editor_run["report"], _sources_of(runs)
-    except Exception as e:  # noqa: BLE001 — пул провайдеров исчерпан: деградация, не ошибка
+    except Exception as e:  # пул провайдеров исчерпан: деградация, не ошибка
         logger.exception("turn_degraded")
         await _degrade_turn(session, message, emit, repr(e)[:160])
         return
@@ -146,7 +145,7 @@ async def _degrade_turn(session: Session, message: str, emit: Emit, error: str) 
     записывает причину, клиент получает честный текст. SSE события
     `error` здесь нет — это режим работы, а не поломка чата.
     """
-    from inference.degrade import NONE_NOTICE
+    from inference.degrade import NONE_NOTICE  # pyright: ignore[reportAttributeAccessIssue] — TODO(гибрид)
     from inference.providers import PROVIDERS
 
     mode_info = "none"
@@ -154,7 +153,7 @@ async def _degrade_turn(session: Session, message: str, emit: Emit, error: str) 
         from inference import degrade
 
         mode_info = degrade.check(PROVIDERS)["mode"]
-    except Exception:  # noqa: BLE001 — без degrade-модуля считаем worst case
+    except Exception:  # noqa: BLE001, S110 — без degrade-модуля считаем worst case
         pass
     audit.append(session.user.sub, "degrade", "escalated",
                  trace_id=session.trace_id, session_id=session.session_id,

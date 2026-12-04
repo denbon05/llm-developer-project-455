@@ -15,17 +15,13 @@ import asyncio
 import sys
 from pathlib import Path
 
+import httpx2 as httpx
 import yaml
-
-try:
-    import httpx2 as httpx
-except ImportError:  # pragma: no cover
-    import httpx
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from core import config  # noqa: E402
+from core import config
 
 DIALOGS = ROOT / "data" / "dialogs"
 RESULTS: list[tuple[str, bool, str]] = []

@@ -14,14 +14,27 @@
   anonymizer — маскирование PII перед облачным провайдером
   degrade    — контролируемая деградация при отказе провайдеров
 """
-from inference.providers import (  # noqa: F401
+from inference.providers import (
     PROVIDERS,
     Provider,
     enabled,
     resolve,
     route_turn,
     run,
-    # POST-QA: drop the old name; Hexlet's smoke tests import it.
-    setup_model_providers as setup_pool,
+    setup_model_providers,
     version_of,
 )
+
+# POST-QA: drop the old name; Hexlet's smoke tests import it.
+setup_pool = setup_model_providers
+
+__all__ = [
+    "PROVIDERS",
+    "Provider",
+    "enabled",
+    "resolve",
+    "route_turn",
+    "run",
+    "setup_pool",
+    "version_of",
+]

@@ -14,13 +14,10 @@ from __future__ import annotations
 
 import json
 
-try:
-    import httpx2 as httpx
-except ImportError:  # pragma: no cover
-    import httpx
-
+import httpx2 as httpx
 from agents.mcp import MCPServerStreamableHttp
 from mcp.shared.exceptions import MCPError
+from mcp.types import TextContent, Tool
 
 from core import config
 
@@ -39,7 +36,7 @@ class McpPool:
         self.tokens = tokens
         self.resource_keys = resource_keys
         self._servers: dict[str, MCPServerStreamableHttp] = {}
-        self._tools: dict[str, tuple[str, object]] = {}  # имя → (resource_key, Tool)
+        self._tools: dict[str, tuple[str, Tool]] = {}  # имя → (resource_key, Tool)
 
     async def connect(self) -> None:
         for key in self.resource_keys:
@@ -76,8 +73,7 @@ class McpPool:
 
     def tool_schema(self, name: str) -> dict:
         tool = self._tools[name][1]
-        schema = getattr(tool, "input_schema", None) or tool.inputSchema
-        return dict(schema)
+        return dict(tool.input_schema)
 
     def tool_description(self, name: str) -> str:
         return self._tools[name][1].description or name
@@ -95,7 +91,7 @@ class McpPool:
             if getattr(e, "code", None) == FORBIDDEN_CODE:
                 raise  # отказ самого инструмента (например, по роли) — не транспорт
             return await self._recover_and_retry(resource_key, tool_name, args)
-        except Exception:
+        except Exception:  # noqa: BLE001 — любой сбой связи: одно переподключение
             return await self._recover_and_retry(resource_key, tool_name, args)
 
     async def _recover_and_retry(self, resource_key: str, tool_name: str, args: dict | None) -> dict:
@@ -104,14 +100,19 @@ class McpPool:
         if old is not None:
             try:
                 await old.__aexit__(None, None, None)
-            except Exception:  # noqa: BLE001 — закрытие не должно ронять сессию
+            except Exception:  # noqa: BLE001, S110 — закрытие не должно ронять сессию
                 pass
         await self._connect(resource_key)
         return await self._call_once(resource_key, tool_name, args)
 
     async def _call_once(self, resource_key: str, tool_name: str, args: dict | None) -> dict:
         result = await self._servers[resource_key].call_tool(tool_name, args or {})
-        text = result.content[0].text if result.content else "{}"
+        if not result.content:
+            text = "{}"
+        elif isinstance(first := result.content[0], TextContent):
+            text = first.text
+        else:
+            raise TypeError(f"{tool_name} returned {type(first).__name__}, expected text")
         try:
             return json.loads(text)
         except (TypeError, ValueError):
@@ -121,6 +122,6 @@ class McpPool:
         for server in self._servers.values():
             try:
                 await server.__aexit__(None, None, None)
-            except Exception:  # noqa: BLE001 — закрытие не должно ронять сессию
+            except Exception:  # noqa: BLE001, S110 — закрытие не должно ронять сессию
                 pass
         self._servers.clear()

@@ -13,7 +13,6 @@
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from pathlib import Path
 
@@ -35,7 +34,7 @@ def _avg_from_llm_calls() -> tuple[float, int]:
     tok = float(row["tok"]) if row and row["tok"] else DEFAULT_TOKENS_PER_TURN
     dialogs = db.fetchone("select count(distinct trace_id) as n from llm_calls where trace_id <> ''")
     calls = DEFAULT_CALLS_PER_DIALOG
-    if dialogs and dialogs["n"]:
+    if row and dialogs and dialogs["n"]:
         calls = max(1.0, float(row["calls"]) / float(dialogs["n"]))
     return tok, round(calls)
 
@@ -56,7 +55,7 @@ def main() -> None:
     parser.add_argument("--local-share", type=float, default=0.8,
                         help="доля вызовов гибрида на локали, 0..1 (по трекам llm_calls)")
     parser.add_argument("--out", default="", help="путь для markdown (по умолчанию stdout)")
-    args = parser.parse_args()
+    args = parser.parse_args()  # noqa: F841 — понадобится в TODO ниже
 
     # TODO(экономика): посчитайте стоимость трёх конфигураций и break-even.
     # Токены на диалог = tokens_per_call × calls_per_dialog; без флагов средние

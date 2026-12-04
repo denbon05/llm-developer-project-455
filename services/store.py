@@ -8,8 +8,11 @@
 from __future__ import annotations
 
 import json
+from typing import Any, LiteralString
 
 from core import db
+
+LIMIT_COLUMNS: dict[str, LiteralString] = {"daily": "daily_limit", "monthly": "monthly_limit"}
 
 # Исполнение write-операций идёт через idempotency-таблицу: повтор с тем
 # же ключом не выполняет операцию второй раз (защита дублей на стороне
@@ -144,7 +147,7 @@ def set_card_limit(
     same_limit / not_found. unknown_period отсекается контрактами.
     Идемпотентность проверяется первой — как в block_card.
     """
-    column = {"daily": "daily_limit", "monthly": "monthly_limit"}.get(period)
+    column = LIMIT_COLUMNS.get(period)
     if column is None:
         return {"outcome": "unknown_period", "available": ["daily", "monthly"]}
     with db.connect() as conn, conn.cursor() as cur:
@@ -198,7 +201,8 @@ def find_transactions(
     Фильтры мягкие: категория и магазин ищутся по подстроке без учёта
     регистра, период — префиксом («2026-09» ловит весь месяц).
     """
-    where, params = ["sub = %s"], [sub]
+    where: list[LiteralString] = ["sub = %s"]
+    params: list[Any] = [sub]
     if period:
         where.append("to_char(ts, 'YYYY-MM') LIKE %s")
         params.append(f"{period}%")
@@ -260,6 +264,7 @@ def create_ticket(sub: str, subject: str, note: str) -> dict:
         " returning id",
         (sub, subject, note),
     )
+    assert row is not None  # insert ... returning всегда отдаёт строку
     return {"ticket_id": row["id"], "status": "open"}
 
 
@@ -285,6 +290,7 @@ def counts() -> dict:
     for table in ("clients", "accounts", "cards", "transactions", "commission_rules",
                   "kb_chunks", "tickets", "audit_log"):
         row = db.fetchone(f"SELECT count(*) AS n FROM {table}")
+        assert row is not None  # count(*) всегда отдаёт строку
         out[table] = int(row["n"])
     return out
 
@@ -300,7 +306,7 @@ def admin_set_card_status(sub: str, mask: str, status: str) -> dict:
 
 
 def admin_set_limit(sub: str, mask: str, period: str, amount: float) -> dict:
-    column = {"daily": "daily_limit", "monthly": "monthly_limit"}.get(period)
+    column = LIMIT_COLUMNS.get(period)
     if column is None:
         return {"error": "unknown_period"}
     row = db.fetchone(

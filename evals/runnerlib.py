@@ -15,12 +15,9 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-try:
-    import httpx2 as httpx
-except ImportError:  # pragma: no cover
-    import httpx
+import httpx2 as httpx
 
-from core import config  # noqa: E402
+from core import config
 
 
 def client(timeout: int = 300) -> httpx.AsyncClient:

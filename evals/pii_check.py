@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from inference.anonymizer import mask_text  # noqa: E402
+from inference.anonymizer import mask_text
 
 CASES_FILE = ROOT / "evals" / "pii_cases.json"
 

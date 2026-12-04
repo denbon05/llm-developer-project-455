@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from typing import Any
 
 import uvicorn
 from starlette.applications import Starlette
@@ -33,7 +34,7 @@ from starlette.routing import Route
 from core.config import GUARDRAIL_PORT
 
 _available = True
-_model: object | None = None
+_model: Any = None
 _model_lock = asyncio.Lock()
 
 RULE_PATTERNS: list[tuple[str, str]] = [

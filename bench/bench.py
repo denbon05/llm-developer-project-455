@@ -27,21 +27,19 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-try:
-    import httpx2 as httpx  # noqa: F401 — единый клиентский стек контура
-except ImportError:  # pragma: no cover
-    import httpx
-
+import httpx2 as httpx
 import psutil
 from dotenv import load_dotenv
 from openai import AsyncOpenAI
+from openai.types.chat import ChatCompletionMessageParam
 
 from inference.providers import use_google_key_header
 
 load_dotenv(ROOT / ".env")
 
 if sys.stdout.encoding and sys.stdout.encoding.lower() not in ("utf-8", "utf8"):
-    sys.stdout.reconfigure(encoding="utf-8")  # консоль Windows: «ток/с» в cp1251 не печатаются
+    # консоль Windows: «ток/с» в cp1251 не печатаются
+    sys.stdout.reconfigure(encoding="utf-8")  # pyright: ignore[reportAttributeAccessIssue]
 
 GEN_TEMPERATURE = 0.1
 GEN_MAX_TOKENS = 512
@@ -79,7 +77,7 @@ def percentile(values: list[float], p: int) -> float:
     return ordered[idx]
 
 
-async def measure_request(client: AsyncOpenAI, model: str, messages: list[dict]) -> dict:
+async def measure_request(client: AsyncOpenAI, model: str, messages: list[ChatCompletionMessageParam]) -> dict:
     t0 = time.perf_counter()
     ttft_s = None
     chunks = 0
@@ -168,7 +166,7 @@ VRAM_PROBES = [
 def _run_probe(cmd: list[str], parse) -> float | None:
     """Любая неудача утилиты (нет команды, таймаут, незнакомый формат) — None."""
     try:
-        out = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=5, check=False)
         if out.returncode != 0 or not out.stdout.strip():
             return None
         return parse(out.stdout)
@@ -199,7 +197,7 @@ def load_suite() -> tuple[str, list[str]]:
     return suite["system"], suite["prompts"]
 
 
-def build_messages(system: str, prompt: str) -> list[dict]:
+def build_messages(system: str, prompt: str) -> list[ChatCompletionMessageParam]:
     return [
         {"role": "system", "content": system},
         {"role": "user", "content": prompt},

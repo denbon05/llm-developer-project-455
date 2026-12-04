@@ -83,7 +83,7 @@ def _capture(trace_id, agent_label, provider, task, result, latency_ms, usage) -
         name = f"{_CAPTURE_SEQ:04d}_{trace_id or 'notrace'}_{_slug(agent_label)}.json"
         (capture_dir / name).write_text(
             json.dumps(payload, ensure_ascii=False, default=str), encoding="utf-8")
-    except Exception:  # noqa: BLE001 — захват не может уронить ход
+    except Exception:  # noqa: BLE001, S110 — захват не может уронить ход
         pass
 
 
@@ -98,7 +98,6 @@ async def run_logged(agent, task, *, trace_id: str = ""):
     import time
 
     from core import db
-
     from inference import run, version_of
 
     t0 = time.perf_counter()

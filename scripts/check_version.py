@@ -20,12 +20,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from core import config  # noqa: E402,F401  — загружает .env, как у бэкенда
+import httpx2 as httpx
 
-try:
-    import httpx2 as httpx
-except ImportError:  # pragma: no cover
-    import httpx
+from core import config  # noqa: F401  — загружает .env, как у бэкенда
 
 VERSIONS_FILE = ROOT / "versions.json"
 FAILURES: list[str] = []
@@ -82,7 +79,6 @@ def main() -> None:
 
     # 3. поведение: smoke-батарея
     if not args.skip_battery:
-        from evals.smoke_battery import main_async as battery_main
 
         battery_failed = asyncio_run_battery()
         check("smoke_battery", battery_failed == 0)
