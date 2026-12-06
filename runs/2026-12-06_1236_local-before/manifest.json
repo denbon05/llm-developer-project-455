@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-06T12:36:05",
+  "git_rev": "dd5d980-dirty",
+  "battery_version": "5a8b91c62567",
+  "provider": {
+    "name": "local",
+    "model": "gemma-4-e4b-q4_k_m"
+  },
+  "inference": {
+    "temperature": 0.1,
+    "seed": null,
+    "guided": false,
+    "provider_order": [
+      "local"
+    ],
+    "routing_mode": "off"
+  },
+  "model_version": "",
+  "label": "local-before",
+  "notes": "Gemma 4 E4B before adaptation; only .env changed (LLM_PROVIDER_ORDER=local)",
+  "run": "2026-12-06_1236_local-before"
+}

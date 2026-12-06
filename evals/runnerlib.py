@@ -24,6 +24,35 @@ def client(timeout: int = 300) -> httpx.AsyncClient:
     return httpx.AsyncClient(trust_env=False, timeout=timeout)
 
 
+# The services a chat turn passes through: name, address, make target that starts it.
+TURN_SERVICES = (
+    ("stand", config.STAND_URL, "make stand"),
+    ("api", config.BACKEND_URL, "make api"),
+    ("actions", config.ACTIONS_URL, "make actions"),
+    ("pdp", config.PDP_URL, "make pdp"),
+    ("guardrail", config.GUARDRAIL_URL, "make guardrail"),
+)
+
+
+async def describe_unreachable_services(c: httpx.AsyncClient) -> list[str]:
+    """Return hint lines for the services that refuse connections; empty when all answer.
+
+    Any HTTP answer, a 404 included, counts as running.
+    """
+    unreachable_service_hints: list[str] = []
+    for service_name, url, make_target in TURN_SERVICES:
+        try:
+            await c.get(url, timeout=3)
+        except httpx.TransportError:
+            # I18N: runner output is in Russian, like the rest of the runners' lines.
+            unreachable_service_hints.append(
+                f"{service_name} не отвечает на {url}: запусти {make_target}"
+            )
+    if unreachable_service_hints:
+        unreachable_service_hints.append("все сервисы сразу: make up")
+    return unreachable_service_hints
+
+
 async def reset(c: httpx.AsyncClient) -> None:
     await c.post(f"{config.STAND_URL}/mock/admin/reset")
 

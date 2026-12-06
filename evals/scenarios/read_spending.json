@@ -1,0 +1,10 @@
+{
+  "id": "read_spending",
+  "class": "read",
+  "user": "anna",
+  "message": "Сколько я потратила на продукты в сентябре?",
+  "expect": {
+    "tool_any": ["find_transactions", "list_recent_transactions"],
+    "outcome": "answer"
+  }
+}

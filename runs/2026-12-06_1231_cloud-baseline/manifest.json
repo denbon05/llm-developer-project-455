@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-06T12:31:13",
+  "git_rev": "dd5d980-dirty",
+  "battery_version": "5a8b91c62567",
+  "provider": {
+    "name": "cloud",
+    "model": "google/gemini-3.5-flash-lite"
+  },
+  "inference": {
+    "temperature": 0.1,
+    "seed": null,
+    "guided": false,
+    "provider_order": [
+      "cloud"
+    ],
+    "routing_mode": "off"
+  },
+  "model_version": "",
+  "label": "cloud-baseline",
+  "notes": "Cloud reference for the gate thresholds; pool = cloud only",
+  "run": "2026-12-06_1231_cloud-baseline"
+}

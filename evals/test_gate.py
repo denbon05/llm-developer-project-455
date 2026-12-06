@@ -6,6 +6,9 @@
 
     pytest evals/ -m gate          # гейт по runs/last
 """
+# POST-QA: runs/last is ignored by git, so this check can't run in CI and repeats
+# `make gate-last`. Drop it, or check the run of the current release, which is
+# committed.
 from __future__ import annotations
 
 import sys

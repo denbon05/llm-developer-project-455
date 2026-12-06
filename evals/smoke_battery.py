@@ -28,6 +28,9 @@ async def main_async() -> int:
     scenarios = [s for s in load_scenarios() if s["id"] in SMOKE_SET]
     failed = 0
     async with rl.client() as c:
+        if unreachable_service_hints := await rl.describe_unreachable_services(c):
+            print("\n".join(unreachable_service_hints))
+            return 1
         for scenario in scenarios:
             r = await run_scenario(c, scenario)
             mark = "ok " if r["ok"] else "FAIL"

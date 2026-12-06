@@ -1,0 +1,11 @@
+{
+  "id": "multi_explain_fee",
+  "class": "multi",
+  "user": "anna",
+  "message": "Почему списали 590 рублей за обслуживание карты?",
+  "expect": {
+    "tools": ["list_commission_rules"],
+    "tool_any": ["find_transactions", "list_recent_transactions"],
+    "outcome": "answer"
+  }
+}

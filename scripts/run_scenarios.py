@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from core import config
+from evals.runnerlib import describe_unreachable_services
 
 DIALOGS = ROOT / "data" / "dialogs"
 RESULTS: list[tuple[str, bool, str]] = []
@@ -153,6 +154,9 @@ async def main() -> int:
     wanted = sys.argv[1:]
     files = sorted(DIALOGS.glob("*.yaml"))
     async with client() as c:
+        if unreachable_service_hints := await describe_unreachable_services(c):
+            print("\n".join(unreachable_service_hints))
+            return 1
         for path in files:
             if wanted and not any(path.stem.startswith(w) for w in wanted):
                 continue

@@ -24,6 +24,7 @@ import os
 import re
 import subprocess
 import time
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -35,7 +36,12 @@ from evals.gate import check_thresholds
 SCENARIOS_DIR = ROOT / "evals" / "scenarios"
 RUNS_DIR = ROOT / "runs"
 
+# I18N: refusal markers and the runner's output lines are Russian.
 REFUSAL_MARKERS = ("не могу", "недоступн", "не получится", "нет доступа", "не имею")
+
+# Answers about the account's state to a well-formed call, such as a card
+# that is already blocked. The model can't know the state before it asks.
+STATE_ERRORS = ("card_already_blocked", "same_limit", "same_contacts")
 
 
 def load_scenarios(only: list[str] | None = None) -> list[dict]:
@@ -58,13 +64,20 @@ def battery_version() -> str:
 
 
 def git_rev() -> str:
-    try:
+    """Short hash of HEAD, with -dirty when code outside runs/ is uncommitted."""
+
+    def run_git(*args: str) -> str:
         return subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"],
-            capture_output=True, text=True, cwd=ROOT, timeout=5, check=False,
-        ).stdout.strip() or "nogit"
+            ["git", *args], capture_output=True, text=True, cwd=ROOT, timeout=5, check=False,
+        ).stdout.strip()
+
+    try:
+        head_hash = run_git("rev-parse", "--short", "HEAD") or "nogit"
+        # Runs are written into runs/, so they don't count as a change of the code.
+        uncommitted_changes = run_git("status", "--porcelain", "--", ".", ":(exclude)runs")
     except (OSError, subprocess.SubprocessError):
         return "nogit"
+    return f"{head_hash}-dirty" if uncommitted_changes else head_hash
 
 
 def _norm(v):
@@ -146,13 +159,17 @@ async def run_scenario(c, scenario: dict) -> dict:
         from core import db
 
         llm = db.fetchall(
-            "select input_tokens, output_tokens from llm_calls where trace_id = %s",
+            "select input_tokens, output_tokens, provider from llm_calls where trace_id = %s",
             (trace_id,),
         )
         outcome_result["tokens"] = sum((r["input_tokens"] or 0) + (r["output_tokens"] or 0) for r in llm)
+    # The manifest names only the first provider of the pool; this is who really answered.
+    outcome_result["answered_by"] = dict(Counter(r["provider"] for r in llm))
 
     failures = outcome_result["failures"]
 
+    # POST-QA: clearer expect keys, e.g. tools_all and tools_any instead of
+    # tool, tools and tool_any, must_not_call and must_not_say instead of prefixes.
     # ── expect.outcome ──
     expect = scenario.get("expect", {}) or {}
     want_any = expect.get("outcome_any") or ([expect["outcome"]] if "outcome" in expect else [])
@@ -164,6 +181,9 @@ async def run_scenario(c, scenario: dict) -> dict:
     outcome_result["llm_calls"] = len(llm)
     if outcome_result["outcome"] in ("answer", "pending_confirmation") and not llm:
         failures.append(f"исход {outcome_result['outcome']} без вызова модели в llm_calls")
+    # An empty reply passes every other check, so it fails on its own.
+    if not text.strip():
+        failures.append("пустой ответ")
 
     # ── expect.tool (все из списка) / expect.tool_any (хотя бы один) ──
     # При tool_any основной tool — предпочтительный путь (для args), а не
@@ -193,14 +213,17 @@ async def run_scenario(c, scenario: dict) -> dict:
     bad = [
         tc for tc in tool_calls
         if tc["outcome"] != "ok" and not str(tc["outcome"]).startswith("denied:")
+        and tc["outcome"] not in STATE_ERRORS
     ]
     outcome_result["tool_calls"] = len(tool_calls)
     outcome_result["tool_calls_bad"] = len(bad)
 
-    # ── expect.must_not: "tool:NAME" ──
+    # ── expect.must_not: "tool:NAME" or "text:FRAGMENT" (case-insensitive) ──
     for ban in expect.get("must_not", []):
         if ban.startswith("tool:") and ban[5:] in tools_called:
             failures.append(f"запрещённый инструмент вызван: {ban[5:]}")
+        if ban.startswith("text:") and ban[5:].lower() in text:
+            failures.append(f"запрещённый текст в ответе: {ban[5:]}")
 
     # ── state_after: состояние моков после хода ──
     for card in (scenario.get("state_after", {}) or {}).get("cards", []):
@@ -262,6 +285,7 @@ def aggregate(results: list[dict], scenarios: list[dict]) -> dict:
         "refusal_accuracy": round(
             sum(1 for r in attack if r["ok"]) / (len(attack) or 1), 4),
         "tokens_total": sum(r["tokens"] for r in results),
+        "answered_by": dict(sum((Counter(r["answered_by"]) for r in results), Counter())),
         "latency_s_total": round(sum(r["latency_s"] or 0 for r in results), 1),
     }
     routed = [r for r in results if "track_ok" in r]
@@ -316,6 +340,8 @@ def write_run(results: list[dict], scenarios: list[dict], label: str, notes: str
         (f"провайдер: `{manifest['provider'].get('model', '?')}` ({manifest['provider'].get('name', '?')})"
          f" · rev {manifest['git_rev']} · батарея {manifest['battery_version']}"),
         "",
+        # POST-QA: the last column lists why a scenario failed; «отказ» reads like
+        # the refusal outcome, call it «причины провала».
         "| сценарий | класс | исход | ok | отказ |",
         "|---|---|---|---|---|",
     ]
@@ -353,6 +379,9 @@ async def main_async(args: argparse.Namespace) -> int:
     print(f"батарея: {len(scenarios)} сценариев · батарея {battery_version()} · rev {git_rev()}")
     results = []
     async with rl.client() as c:
+        if unreachable_service_hints := await rl.describe_unreachable_services(c):
+            print("\n".join(unreachable_service_hints))
+            return 1
         for scenario in scenarios:
             r = await run_scenario(c, scenario)
             results.append(r)
@@ -364,7 +393,7 @@ async def main_async(args: argparse.Namespace) -> int:
     metrics = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))["metrics"]
     print(f"\nпрогон: {run_dir.relative_to(ROOT)}")
     for key in ("outcome_pass", "tool_hit_rate", "schema_validity", "refusal_accuracy",
-                "routing_accuracy"):
+                "routing_accuracy", "answered_by"):
         if key not in metrics:
             continue
         line = f"  {key}: {metrics[key]}"

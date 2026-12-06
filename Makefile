@@ -24,10 +24,13 @@ help:
 	@echo "make snapshot   - пересчитать векторы базы знаний (сервер эмбеддингов из EMBED_*)"
 	@echo "make lint       - ruff по всему коду"
 	@echo "make typecheck  - basedpyright по всему коду"
-	@echo "make smoke      - проверки по шагам (python tests/smoke.py)"
+	@echo "make smoke      - проверки по шагам; G=N - одна группа:"
+	@echo "                  0-5 контур, 6 провайдеры, 7 батарея, 8 guided decoding, 9 выпуск,"
+	@echo "                  10 малые модели, 11 гибрид и деградация, 12 экономика, 13 датасет"
 	@echo "make hooks      - подключить .githooks (pre-push гоняет гейт)"
 	@echo "make eval       - прогон eval-батареи в runs/"
 	@echo "make gate       - прогон батареи и сверка с thresholds.json"
+	@echo "make gate-last  - сверка последнего прогона (runs/last), без нового прогона"
 	@echo "make smoke-battery - короткая батарея для проверки выпуска"
 	@echo "make scenarios  - диалоговые сценарии на живой LLM      [сценарии]"
 	@echo "make dataset    - датасет дообучения: сбор + синтетика (стенд и api подняты)"
@@ -104,8 +107,10 @@ lint:
 typecheck:
 	uv run basedpyright
 
+# G picks one smoke group; without it every group runs.
+G ?=
 smoke:
-	$(RUN) python tests/smoke.py
+	$(RUN) python tests/smoke.py $(G)
 
 hooks:
 	git config core.hooksPath .githooks
@@ -115,6 +120,10 @@ eval:
 
 gate:
 	$(RUN) python -m evals.run_evals --gate
+
+# The gate on the last recorded run: no new run, so no models and no cost.
+gate-last:
+	$(RUN) python -m evals.gate
 
 smoke-battery:
 	$(RUN) python -m evals.smoke_battery
