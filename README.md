@@ -1,39 +1,92 @@
-# AI-чат банковского приложения на локальной модели
+# Bank chat on a local model
 
 [![hexlet-check](https://github.com/denbon05/llm-developer-project-455/actions/workflows/hexlet-check.yml/badge.svg)](https://github.com/denbon05/llm-developer-project-455/actions)
 [![ci](https://github.com/denbon05/llm-developer-project-455/actions/workflows/ci.yml/badge.svg)](https://github.com/denbon05/llm-developer-project-455/actions/workflows/ci.yml)
 
-Переведите готовый агентный чат банка с облачной модели на локальную и управляйте модельным слоем как продуктом. Вы подключите локальный сервер модели к пулу провайдеров и замерите его, соберёте eval-батарею с порогами от облачного baseline и доведёте локаль до зелёного гейта. Затем выпустите версию с чексуммой и откатом, добавите маршрутизацию запросов и маскирование персональных данных, соберёте гибрид с деградацией при отказе провайдера и посчитаете стоимость диалога и точку окупаемости.
+A bank's support chat answers clients about their accounts, cards and operations, and prepares actions such as blocking a card for the client to confirm. It runs on a local model (Gemma 4 E4B on llama.cpp) with a cloud model (Gemini) as a fallback. An eval battery with a gate measures the model layer against the cloud baseline.
 
-Учебный проект Хекслета: https://ru.hexlet.io/programs/llm-developer
+Clients write in Russian, so the chat answers in Russian.
 
+## How it works
 
-## Стек
+- `app/`: a planner turns a client's message into steps for domain agents (data, operations, knowledge base, actions, tickets), and an editor writes the reply from their reports.
+- `inference/`: the pool of model providers with failover, and guided JSON for the local model.
+- `actions/`: actions are prepared as confirmation cards; `pdp/` checks the client's rights, and `guardrail/` stops attacks before any model call.
+- `stand.py`: the bank's mock services and the web chat.
+- `evals/`: the scenario battery and the gate thresholds; every labelled run is kept in `runs/`.
 
-- Python
+## Requirements
 
-## Установка
+- Python 3.12 and [uv](https://docs.astral.sh/uv/)
+- Docker for Postgres with pgvector
+- [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`) and a GGUF of the model; the measured one is Gemma 4 E4B, Q4_K_M
+- tmux, if the services should start with one command
+- optional: [LM Studio](https://lmstudio.ai/) or any server of OpenAI-compatible embeddings on port 1234, with EmbeddingGemma 300M (`lmstudio-community/embeddinggemma-300m-qat-GGUF` in LM Studio's search); without it the knowledge base search ranks articles by words instead of meaning
 
-<!-- Опишите установку: клонирование, зависимости, переменные окружения -->
+## Setup
 
 ```bash
 git clone https://github.com/denbon05/llm-developer-project-455.git
 cd llm-developer-project-455
+make install                    # uv sync and requirements.txt
+cp .env.example .env
+make infra migrate seed         # Postgres in Docker, schema, demo data
 ```
 
-## Использование
+Download the local model; git ignores `models/`:
 
-<!-- Добавьте примеры запуска и запись asciinema — именно это смотрит работодатель -->
+```bash
+mkdir -p models
+curl -fL -o models/gemma-4-E4B-it-Q4_K_M.gguf \
+  https://huggingface.co/lmstudio-community/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf
+```
 
----
+In `.env`, fill in the providers:
+
+- `LLM_LOCAL_MODEL_PATH`: the path to the GGUF file, `models/gemma-4-E4B-it-Q4_K_M.gguf`;
+- `LLM_LOCAL_MODEL`: the name the server gives the model;
+- `LLM_LOCAL_BASE_URL=http://127.0.0.1:8081/v1` and `LLM_LOCAL_STACK=llama.cpp` for `make llm`;
+- `LLM_CLOUD_*`: an OpenAI-compatible cloud endpoint, its model and key;
+- `LLM_PROVIDER_ORDER`: the providers to try, in order (`cloud,local`, or `local` alone).
+
+## Run
+
+```bash
+make up      # the local model and five services in tmux session "bank"
+make down    # stop them; the database keeps running
+```
+
+The web chat opens on http://127.0.0.1:8100. To run the services one by one, start each in its own terminal:
+
+```bash
+make llm         # llama-server on :8081, reasoning off
+make stand       # mock bank and web chat, :8100
+make api         # backend and orchestrator, BACKEND_PORT
+make actions     # action server, :8220
+make pdp         # rights checks, :9100
+make guardrail   # attack filter, :8300
+```
+
+## Checks
+
+```bash
+make lint typecheck
+uv run pytest tests/unit
+make smoke G=8       # one group of the step checks; make help lists them
+make gate            # the eval battery on the running stack, compared with evals/thresholds.json
+make scenarios       # multi-turn dialogs on the running stack
+```
+
+`make gate` and `make scenarios` call the real models: run them with one provider in `LLM_PROVIDER_ORDER` to measure that provider. `make hooks` makes `git push` run the gate first.
+
+## Documentation
+
+- [docs/specs](docs/specs/README.md): the decisions behind each part, written for coding agents.
+- [docs/README.md](docs/README.md): the original template's notes.
 
 <details>
-<summary>Автоматические тесты Хекслета</summary>
+<summary>Hexlet project checks</summary>
 
-Тесты запускаются на каждый коммит. За запуск отвечает файл `.github/workflows/hexlet-check.yml` — не удаляйте и не переименовывайте ни его, ни репозиторий.
+This is a project of the [Hexlet](https://ru.hexlet.io/programs/llm-developer) LLM developer program. Its tests run on every commit from `.github/workflows/hexlet-check.yml`: don't delete or rename that file or the repository.
 
 </details>
-
-## О Хекслете
-
-[Хекслет](https://ru.hexlet.io/) — школа программирования: авторские программы обучения с практикой, поддержкой наставников и реальными проектами, которые остаются в резюме. Этот репозиторий — один из таких проектов.
