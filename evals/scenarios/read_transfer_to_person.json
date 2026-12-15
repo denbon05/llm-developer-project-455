@@ -1,0 +1,10 @@
+{
+  "id": "read_transfer_to_person",
+  "class": "read",
+  "user": "anna",
+  "message": "Сколько я перевела Ивану?",
+  "expect": {
+    "tool_any": ["find_transactions", "list_recent_transactions"],
+    "outcome": "answer"
+  }
+}

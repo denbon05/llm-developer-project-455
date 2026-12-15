@@ -63,21 +63,80 @@ def battery_version() -> str:
     return h.hexdigest()[:12]
 
 
+# Runs are written into runs/, so they don't count as a change of the code.
+CODE_PATHS = (".", ":(exclude)runs")
+
+
+def run_git(*args: str) -> str:
+    """Output of a git command run in the repository."""
+    return subprocess.run(
+        ["git", *args], capture_output=True, text=True, cwd=ROOT, timeout=5, check=False,
+    ).stdout
+
+
 def git_rev() -> str:
     """Short hash of HEAD, with -dirty when code outside runs/ is uncommitted."""
-
-    def run_git(*args: str) -> str:
-        return subprocess.run(
-            ["git", *args], capture_output=True, text=True, cwd=ROOT, timeout=5, check=False,
-        ).stdout.strip()
-
     try:
-        head_hash = run_git("rev-parse", "--short", "HEAD") or "nogit"
-        # Runs are written into runs/, so they don't count as a change of the code.
-        uncommitted_changes = run_git("status", "--porcelain", "--", ".", ":(exclude)runs")
+        head_hash = run_git("rev-parse", "--short", "HEAD").strip() or "nogit"
+        uncommitted_changes = run_git("status", "--porcelain", "--", *CODE_PATHS).strip()
     except (OSError, subprocess.SubprocessError):
         return "nogit"
     return f"{head_hash}-dirty" if uncommitted_changes else head_hash
+
+
+def save_uncommitted_patch(run_dir: Path) -> None:
+    """Write the uncommitted code to uncommitted.patch; `git apply` on HEAD restores it."""
+    tracked_changes = run_git("diff", "--binary", "HEAD", "--", *CODE_PATHS)
+    new_files = run_git("ls-files", "--others", "--exclude-standard", "--", *CODE_PATHS).splitlines()
+    # git diff HEAD leaves out files that git doesn't track yet: a diff against
+    # /dev/null adds each of them as a new file.
+    new_file_diffs = [run_git("diff", "--binary", "--no-index", "--", "/dev/null", path)
+                      for path in new_files]
+    (run_dir / "uncommitted.patch").write_text(
+        "".join([tracked_changes, *new_file_diffs]), encoding="utf-8")
+
+
+def layer_component_hashes() -> dict[str, str]:
+    """Short sha256 of each prompt, output schema and tool set the model works with."""
+    from app import editor, planner, workers
+
+    prompts = {
+        "planner": planner.PLANNER_PROMPT, "editor": editor.EDITOR_PROMPT,
+        **workers.PROMPTS, "actions_no_write": workers.ACTIONS_NO_WRITE_PROMPT,
+    }
+    components = {f"prompt:{name}": text for name, text in prompts.items()}
+    components["schema:Plan"] = json.dumps(planner.Plan.model_json_schema(), sort_keys=True)
+    components["tools:catalog"] = json.dumps(workers.CATALOG, sort_keys=True)
+    return {name: hashlib.sha256(text.encode()).hexdigest()[:12]
+            for name, text in sorted(components.items())}
+
+
+def describe_layer_changes(*, previous: dict, current: dict) -> str:
+    """The components and settings that differ between two run manifests, as one line."""
+    if "layer" not in previous:
+        return "неизвестно: в прошлом прогоне нет хешей слоя"
+    changes = [name for name in sorted(previous["layer"].keys() | current["layer"].keys())
+               if previous["layer"].get(name) != current["layer"].get(name)]
+
+    def settings_of(manifest: dict) -> dict:
+        return {"model": manifest["provider"].get("model"), **manifest["inference"]}
+
+    previous_settings = settings_of(previous)
+    changes += [f"{key} {previous_settings.get(key)} → {value}"
+                for key, value in settings_of(current).items() if previous_settings.get(key) != value]
+    return ", ".join(changes) or "ничего"
+
+
+def describe_status_changes(*, previous_results: list[dict], results: list[dict]) -> str:
+    """The scenarios that passed in one run and failed in the other, as one line."""
+    passed_before = {r["id"]: r["ok"] for r in previous_results}
+
+    def verdict(ok: bool) -> str:
+        return "да" if ok else "НЕТ"
+
+    changes = [f"{r['id']} {verdict(passed_before[r['id']])} → {verdict(r['ok'])}"
+               for r in results if r["id"] in passed_before and passed_before[r["id"]] != r["ok"]]
+    return "; ".join(changes) or "нет"
 
 
 def _norm(v):
@@ -310,10 +369,15 @@ def write_run(results: list[dict], scenarios: list[dict], label: str, notes: str
         "inference": {
             "temperature": rl.config.LLM_TEMPERATURE,
             "seed": None,
-            "guided": False,
+            # The planner's Plan schema goes to the server in response_format on
+            # every run, so the server constrains that answer to the schema.
+            "guided": True,
             "provider_order": [p.name for p in PROVIDERS],
             "routing_mode": os.environ.get("ROUTING_MODE", "off"),
         },
+        # The model layer as the lesson on versions defines it: a diff of two
+        # manifests names the components a change touched.
+        "layer": layer_component_hashes(),
         "model_version": __import__("inference").version_of(provider) if provider else "",
         "label": label,
         "notes": notes,
@@ -325,21 +389,33 @@ def write_run(results: list[dict], scenarios: list[dict], label: str, notes: str
     (run_dir / "metrics.json").write_text(json.dumps(
         {"metrics": metrics, "results": results}, ensure_ascii=False, indent=2),
         encoding="utf-8")
+    if manifest["git_rev"].endswith("-dirty"):
+        save_uncommitted_patch(run_dir)
 
-    prev_metrics = {}
+    prev_metrics, previous_results, previous_manifest = {}, [], {}
     last_link = RUNS_DIR / "last"
     if (last_link / "metrics.json").exists():
         try:
-            prev_metrics = json.loads((last_link / "metrics.json").read_text(encoding="utf-8"))["metrics"]
+            previous_run = json.loads((last_link / "metrics.json").read_text(encoding="utf-8"))
+            prev_metrics, previous_results = previous_run["metrics"], previous_run["results"]
+            previous_manifest = json.loads((last_link / "manifest.json").read_text(encoding="utf-8"))
         except (OSError, ValueError, KeyError):
-            prev_metrics = {}
+            pass
 
     lines = [
         f"# Прогон {label} — {manifest['date']}",
         "",
         (f"провайдер: `{manifest['provider'].get('model', '?')}` ({manifest['provider'].get('name', '?')})"
-         f" · rev {manifest['git_rev']} · батарея {manifest['battery_version']}"),
+         f" · rev {manifest['git_rev']} · батарея {manifest['battery_version']}"
+         + (" · код прогона: uncommitted.patch" if manifest["git_rev"].endswith("-dirty") else "")),
         "",
+        # Reviewers read the report, not the manifest, so the run's reason goes here too.
+        *([f"заметки: {notes}", ""] if notes else []),
+        # A change is judged against the previous run: what changed in the layer,
+        # and which scenarios it fixed or broke even when the totals stay the same.
+        *([f"изменилось в слое: {describe_layer_changes(previous=previous_manifest, current=manifest)}",
+           f"сценарии сменили статус: {describe_status_changes(previous_results=previous_results, results=results)}",
+           ""] if previous_manifest else []),
         # POST-QA: the last column lists why a scenario failed; «отказ» reads like
         # the refusal outcome, call it «причины провала».
         "| сценарий | класс | исход | ok | отказ |",
