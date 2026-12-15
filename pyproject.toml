@@ -21,6 +21,7 @@ dependencies = [
     "psutil==7.2.2",
     "structlog==26.1.0",
     "pytest==9.2.0",
+    "litellm==1.113.1",
 ]
 
 [dependency-groups]

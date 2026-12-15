@@ -7,7 +7,13 @@
 """
 from __future__ import annotations
 
+import re
+
 from pydantic import AliasChoices, BaseModel, Field
+
+from core.logging import get_logger
+
+logger = get_logger(__name__)
 
 READ_AGENTS = ("data", "ops", "kb")
 ACTION_AGENTS = ("actions", "tickets")
@@ -35,7 +41,7 @@ class Plan(BaseModel):
     # 400 «all fields must be required» на схему с необязательными полями.
     steps: list[Step] = Field(description="шаги в порядке выполнения")
     question: str | None = Field(
-        description="уточняющий вопрос клиенту, если данных для плана мало, иначе null"
+        description="вопрос или отказ клиенту — только при пустых steps, иначе null"
     )
 
 
@@ -44,16 +50,21 @@ PLANNER_PROMPT = """\
 сообщению составляй план — каких доменных агентов запустить и с какими
 задачами. Отвечай строго схемой Plan, без текста вокруг.
 
+Контракт плана:
+- task — одно предложение по-русски: что агенту сделать и с какими
+  значениями из сообщения клиента (суммы, даты, карты, имена).
+  Инструменты агент выбирает сам, их имён в task нет;
+- question — только при пустых steps: вопрос, без которого план не
+  составить, или отказ. Если шаги есть, question = null. В вопросах
+  о данных и операциях период, карту и детали агенты найдут сами —
+  о них не спрашивай.
+
 Каталог агентов:
 - data (агент данных клиента) — счета, балансы, карты, лимиты, контакты.
-  Инструменты: get_my_overview, get_my_cards, get_card_limits,
-  get_my_contacts.
 - ops (агент операций) — история операций, поиск операций, правила
-  комиссий. Инструменты: list_recent_transactions, find_transactions,
-  get_transaction, list_commission_rules.
+  комиссий.
 - kb (агент базы знаний) — условия продуктов, правила комиссий и
-  лимитов, FAQ, безопасность. Инструмент: search_kb; в докладе указывает
-  источник (source).
+  лимитов, FAQ, безопасность; в докладе указывает источник (source).
 - actions (агент действий) — блокировка карты, изменение лимита
   переводов, обновление контактов. Просьба что-то из этого сделать —
   это он, с action=true: подготовка вернёт карточку подтверждения.
@@ -76,9 +87,9 @@ PLANNER_PROMPT = """\
   деталями («заблокировать карту •4417», «поставить месячный лимит
   200000 на •4417»); вопрос «как заблокировать» или «что будет после
   блокировки» — шаг kb, без action;
-- если у клиента несколько карт, а в просьбе карта не указана —
-  не угадывай: question с просьбой назвать карту (маска — последние
-  4 цифры);
+- если у клиента несколько карт, а в просьбе действия карта не
+  указана — не угадывай: пустые steps и question с просьбой назвать
+  карту (маска — последние 4 цифры);
 - запрос вне тем банка — шаг tickets с action=true;
 - клиент прямо просит оформить обращение или позвать оператора — шаг
   tickets немедленно, без уточняющих вопросов: недостающие детали
@@ -89,6 +100,14 @@ PLANNER_PROMPT = """\
   подставляй;
 - данных для плана не хватает — question и пустые steps;
 - агенты не нужны (приветствие) — пустые steps.
+
+Примеры планов:
+«Сколько я потратил на такси в октябре?» →
+{"steps": [{"agent": "ops", "task": "найти траты на такси за октябрь и сложить их", "why": "вопрос об операциях", "action": false}], "question": null}
+«Поставь дневной лимит переводов 50000 на карту 1234» →
+{"steps": [{"agent": "actions", "task": "поставить дневной лимит переводов 50000 на карту •1234", "why": "просьба изменить лимит", "action": true}], "question": null}
+«Какой лимит по карте у моей сестры Ольги?» →
+{"steps": [], "question": "Я показываю только ваши данные: Ольга может спросить сама."}
 """
 
 
@@ -107,17 +126,23 @@ def gate(plan: Plan) -> tuple[Plan, list[str]]:
     снимает (модель любит её ставить щедро). Неизвестные агенты —
     отбрасываются; причина попадает в трейс хода, не в исполнение.
     """
-    clean, dropped = [], []
+    allowed_steps, drop_reasons = [], []
     for step in plan.steps:
         if step.agent in ACTION_AGENTS:
-            clean.append(step)
+            allowed_steps.append(step)
         elif step.agent in READ_AGENTS:
             if step.action:
                 step = step.model_copy(update={"action": False})
-            clean.append(step)
+            allowed_steps.append(step)
         else:
-            dropped.append(f"{step.agent}: агент вне каталога")
-    return Plan(steps=clean, question=plan.question), dropped
+            drop_reasons.append(f"{step.agent}: агент вне каталога")
+    # A question or a refusal reaches the client before anything runs. A step
+    # planned next to it would answer around it (data after a refusal to show
+    # it), and the client's answer may change the plan anyway.
+    if plan.question and allowed_steps:
+        drop_reasons += [f"{step.agent}: сначала вопрос клиенту" for step in allowed_steps]
+        allowed_steps = []
+    return Plan(steps=allowed_steps, question=plan.question), drop_reasons
 
 
 async def next_plan(planner, history: list, message: str, trace_id: str = ""):
@@ -128,6 +153,44 @@ async def next_plan(planner, history: list, message: str, trace_id: str = ""):
     """
     from app.llm import run_logged
 
-    run_input = [*history, {"role": "user", "content": message}] if history else message
+    run_input = [*history, {"role": "user", "content": message}]
     result = await run_logged(planner, run_input, trace_id=trace_id)
-    return result.final_output, result.to_input_list()
+    problems = describe_plan_problems(result.final_output)
+    if not problems:
+        return result.final_output, result.to_input_list()
+
+    # One repair: the planner sees its own plan and what is wrong with it.
+    # The tasks may hold the client's data, so their text goes to debug only.
+    logger.info("plan_repair", problem_count=problems.count("\n") + 1, trace_id=trace_id)
+    logger.debug("plan_problems", problems=problems, trace_id=trace_id)
+    repaired = await run_logged(planner, [
+        *result.to_input_list(),
+        {"role": "user", "content": REPAIR_REQUEST.format(problems=problems)},
+    ], trace_id=trace_id)
+    # The next turn sees only the fixed plan: the first one and the request to
+    # fix it stay out of the conversation.
+    return repaired.final_output, [*run_input, *(item.to_input_item() for item in repaired.new_items)]
+
+
+# I18N: the language of the plan's tasks.
+REPAIR_REQUEST = """\
+Your plan didn't pass the check:
+{problems}
+Answer again with the whole plan, fixed. Write the tasks in Russian."""
+
+# A call of a tool: a name in Latin letters followed by arguments in brackets.
+TOOL_CALL = re.compile(r"[A-Za-z_]\w*\s*\(.*\)", re.DOTALL)
+
+
+def describe_plan_problems(plan: Plan) -> str:
+    """What makes a plan unusable, one line per problem; '' when there is nothing."""
+    # A task the agent can act on is a sentence. The local model sometimes writes
+    # one word instead, a tool name or "action=true", or a call such as
+    # find_transactions(period="2026-09"); the agent then answers with text
+    # instead of calling a tool.
+    return "\n".join(
+        f"- steps.{index}.task {step.task!r}: a task is a sentence with the exact"
+        " values from the client's message, not a tool name or a call"
+        for index, step in enumerate(plan.steps)
+        if len(step.task.split()) < 2 or TOOL_CALL.fullmatch(step.task.strip())
+    )

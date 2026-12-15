@@ -7,7 +7,7 @@ Specs are written for AI agents, [docs/README.md](../README.md) is written for p
 | 1 | Stand: no spec, ready-made | 0 | done |
 | 2 | [Model providers and local model](02-providers.md) | 1, 6 | done |
 | 3 | [Eval battery and gate](03-eval-battery.md) | 7 | done |
-| 4 | Local model adaptation | 8 | |
+| 4 | [Local model adaptation](04-adaptation.md) | 8 | done |
 | 5 | Fine-tuning dataset | 13 | |
 | 6 | Releases and rollback | 9 | |
 | 7 | Request routing | 10 | |

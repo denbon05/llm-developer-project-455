@@ -1,0 +1,35 @@
+{
+  "date": "2026-12-15T16:04:37",
+  "git_rev": "3ec06cb-dirty",
+  "battery_version": "e6de0d62a397",
+  "provider": {
+    "name": "local",
+    "model": "gemma-4-e4b-q4_k_m"
+  },
+  "inference": {
+    "temperature": 0.1,
+    "seed": null,
+    "guided": true,
+    "provider_order": [
+      "local"
+    ],
+    "routing_mode": "off"
+  },
+  "layer": {
+    "prompt:actions": "983deb8940ad",
+    "prompt:actions_no_write": "0a7ced1270d2",
+    "prompt:data": "c65f865d8bc1",
+    "prompt:editor": "15473c029448",
+    "prompt:kb": "13b01baeeb12",
+    "prompt:ops": "d27bca5b0c97",
+    "prompt:plan_repair": "124120c83320",
+    "prompt:planner": "df431bef3a64",
+    "prompt:tickets": "7cea6f69c3f6",
+    "schema:Plan": "fe71586648ef",
+    "tools:catalog": "b0754f1bbfe6"
+  },
+  "model_version": "",
+  "label": "iter-2",
+  "notes": "iter-2 (промпт-контракт): из каталога планировщика убраны имена инструментов; контракт плана: task — предложение по-русски без имён инструментов, question только при пустых steps, о периоде и карте в вопросах о данных не спрашивать. В хеши слоя добавлен промпт ремонта (plan_repair).",
+  "run": "2026-12-15_1604_iter-2"
+}

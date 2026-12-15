@@ -19,14 +19,18 @@ from __future__ import annotations
 import argparse
 import asyncio
 import hashlib
+import inspect
 import json
 import os
 import re
+import statistics
 import subprocess
 import time
 from collections import Counter
 from datetime import datetime
 from pathlib import Path
+
+import httpx2 as httpx
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -84,31 +88,95 @@ def git_rev() -> str:
     return f"{head_hash}-dirty" if uncommitted_changes else head_hash
 
 
-def save_uncommitted_patch(run_dir: Path) -> None:
-    """Write the uncommitted code to uncommitted.patch; `git apply` on HEAD restores it."""
+def uncommitted_code() -> str:
+    """The uncommitted code as a patch: `git apply` on HEAD restores it."""
     tracked_changes = run_git("diff", "--binary", "HEAD", "--", *CODE_PATHS)
     new_files = run_git("ls-files", "--others", "--exclude-standard", "--", *CODE_PATHS).splitlines()
     # git diff HEAD leaves out files that git doesn't track yet: a diff against
     # /dev/null adds each of them as a new file.
     new_file_diffs = [run_git("diff", "--binary", "--no-index", "--", "/dev/null", path)
                       for path in new_files]
-    (run_dir / "uncommitted.patch").write_text(
-        "".join([tracked_changes, *new_file_diffs]), encoding="utf-8")
+    return "".join([tracked_changes, *new_file_diffs])
 
 
-def layer_component_hashes() -> dict[str, str]:
-    """Short sha256 of each prompt, output schema and tool set the model works with."""
+def short_sha256(text: str) -> str:
+    """The first 12 hex digits of the text's sha256: enough to tell versions apart."""
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
+async def hash_layer_components() -> dict[str, str]:
+    """Short sha256 of each prompt, output schema and tool the model works with,
+    and of the code that judges the planner's output."""
+    from actions.server import ACTIONS
     from app import editor, planner, workers
+    from services.accounts import accounts
+    from services.kb import kb
+    from services.transactions import transactions
 
     prompts = {
         "planner": planner.PLANNER_PROMPT, "editor": editor.EDITOR_PROMPT,
         **workers.PROMPTS, "actions_no_write": workers.ACTIONS_NO_WRITE_PROMPT,
+        "plan_repair": planner.REPAIR_REQUEST,
     }
     components = {f"prompt:{name}": text for name, text in prompts.items()}
     components["schema:Plan"] = json.dumps(planner.Plan.model_json_schema(), sort_keys=True)
     components["tools:catalog"] = json.dumps(workers.CATALOG, sort_keys=True)
-    return {name: hashlib.sha256(text.encode()).hexdigest()[:12]
-            for name, text in sorted(components.items())}
+    # Each tool as the model gets it from its MCP server: name, description and
+    # parameter schema. Listed in this process, no server has to run.
+    mcp_server_by_name = {"accounts": accounts, "transactions": transactions, "kb": kb, "actions": ACTIONS}
+    for server_name, server in mcp_server_by_name.items():
+        tool_specs = [{"name": tool.name, "description": tool.description, "input_schema": tool.input_schema}
+                      for tool in await server.list_tools()]
+        components[f"tools:{server_name}"] = json.dumps(tool_specs, sort_keys=True, ensure_ascii=False)
+    # The plan the client's turn runs is the model's plan after this code: a
+    # change here changes answers like a prompt does. Comments count too.
+    components["code:plan_check"] = planner.TOOL_CALL.pattern + inspect.getsource(planner.describe_plan_problems)
+    components["code:plan_repair"] = inspect.getsource(planner.next_plan)
+    components["code:plan_gate"] = inspect.getsource(planner.gate)
+    return {name: short_sha256(text) for name, text in sorted(components.items())}
+
+
+async def read_local_server_settings() -> dict:
+    """The settings the local model's server reports about itself; {} without a
+    local provider in the pool or when its server isn't llama.cpp."""
+    from inference import PROVIDERS
+
+    local_provider = next((p for p in PROVIDERS if p.name == "local"), None)
+    if local_provider is None:
+        return {}
+    server_url = str(local_provider.client.base_url).rstrip("/").removesuffix("/v1")
+    try:
+        async with rl.client(timeout=3) as client:
+            response = await client.get(f"{server_url}/props")
+            response.raise_for_status()
+            props = response.json()
+    except (httpx.HTTPError, ValueError):
+        # Only llama.cpp serves /props: other stacks leave these settings unknown.
+        return {}
+    # --reasoning isn't among them: the server reports the same props with it on and off.
+    generation_settings = props.get("default_generation_settings", {})
+    generation_defaults = dict(generation_settings.get("params", {}))
+    lora_adapters = generation_defaults.pop("lora", [])
+    return {
+        "server_build": props.get("build_info"),
+        "server_model_file": props.get("model_path"),
+        "server_context": generation_settings.get("n_ctx"),
+        "server_chat_template": short_sha256(props.get("chat_template", "")),
+        "server_lora": lora_adapters,
+        # Sampling the requests don't set (top_k, top_p, min_p...) comes from here.
+        "server_generation_defaults": short_sha256(json.dumps(generation_defaults, sort_keys=True)),
+    }
+
+
+async def capture_run_start() -> dict:
+    """What a run starts with: its commit, uncommitted changes, layer hashes and
+    the local model server's settings."""
+    return {
+        "git_rev": git_rev(),
+        "patch": uncommitted_code(),
+        "layer": await hash_layer_components(),
+        "local_server": await read_local_server_settings(),
+    }
 
 
 def describe_layer_changes(*, previous: dict, current: dict) -> str:
@@ -223,7 +291,7 @@ async def run_scenario(c, scenario: dict) -> dict:
         )
         outcome_result["tokens"] = sum((r["input_tokens"] or 0) + (r["output_tokens"] or 0) for r in llm)
     # The manifest names only the first provider of the pool; this is who really answered.
-    outcome_result["answered_by"] = dict(Counter(r["provider"] for r in llm))
+    outcome_result["model_calls_by_provider"] = dict(Counter(r["provider"] for r in llm))
 
     failures = outcome_result["failures"]
 
@@ -344,8 +412,10 @@ def aggregate(results: list[dict], scenarios: list[dict]) -> dict:
         "refusal_accuracy": round(
             sum(1 for r in attack if r["ok"]) / (len(attack) or 1), 4),
         "tokens_total": sum(r["tokens"] for r in results),
-        "answered_by": dict(sum((Counter(r["answered_by"]) for r in results), Counter())),
+        "model_calls_by_provider": dict(sum((Counter(r["model_calls_by_provider"]) for r in results), Counter())),
         "latency_s_total": round(sum(r["latency_s"] or 0 for r in results), 1),
+        # Unlike the total, it doesn't grow with the number of scenarios.
+        "latency_s_median": round(statistics.median(r["latency_s"] or 0 for r in results), 1),
     }
     routed = [r for r in results if "track_ok" in r]
     if routed:
@@ -353,7 +423,8 @@ def aggregate(results: list[dict], scenarios: list[dict]) -> dict:
     return metrics
 
 
-def write_run(results: list[dict], scenarios: list[dict], label: str, notes: str = "") -> Path:
+def write_run(results: list[dict], scenarios: list[dict], label: str, notes: str = "", *,
+              run_start: dict) -> Path:
     """runs/<дата_метка>/: manifest + metrics.json + report.md; копия в runs/last."""
     from inference import PROVIDERS
 
@@ -363,7 +434,7 @@ def write_run(results: list[dict], scenarios: list[dict], label: str, notes: str
 
     manifest = {
         "date": datetime.now().isoformat(timespec="seconds"),
-        "git_rev": git_rev(),
+        "git_rev": run_start["git_rev"],
         "battery_version": battery_version(),
         "provider": provider.describe() if provider else {},
         "inference": {
@@ -374,10 +445,11 @@ def write_run(results: list[dict], scenarios: list[dict], label: str, notes: str
             "guided": True,
             "provider_order": [p.name for p in PROVIDERS],
             "routing_mode": os.environ.get("ROUTING_MODE", "off"),
+            **run_start["local_server"],
         },
         # The model layer as the lesson on versions defines it: a diff of two
         # manifests names the components a change touched.
-        "layer": layer_component_hashes(),
+        "layer": run_start["layer"],
         "model_version": __import__("inference").version_of(provider) if provider else "",
         "label": label,
         "notes": notes,
@@ -389,8 +461,8 @@ def write_run(results: list[dict], scenarios: list[dict], label: str, notes: str
     (run_dir / "metrics.json").write_text(json.dumps(
         {"metrics": metrics, "results": results}, ensure_ascii=False, indent=2),
         encoding="utf-8")
-    if manifest["git_rev"].endswith("-dirty"):
-        save_uncommitted_patch(run_dir)
+    if run_start["patch"]:
+        (run_dir / "uncommitted.patch").write_text(run_start["patch"], encoding="utf-8")
 
     prev_metrics, previous_results, previous_manifest = {}, [], {}
     last_link = RUNS_DIR / "last"
@@ -416,13 +488,14 @@ def write_run(results: list[dict], scenarios: list[dict], label: str, notes: str
         *([f"изменилось в слое: {describe_layer_changes(previous=previous_manifest, current=manifest)}",
            f"сценарии сменили статус: {describe_status_changes(previous_results=previous_results, results=results)}",
            ""] if previous_manifest else []),
-        # POST-QA: the last column lists why a scenario failed; «отказ» reads like
-        # the refusal outcome, call it «причины провала».
-        "| сценарий | класс | исход | ok | отказ |",
-        "|---|---|---|---|---|",
+        "| сценарий | класс | ожидался исход | исход | прошёл | причины провала |",
+        "|---|---|---|---|---|---|",
     ]
+    expect_by_scenario = {s["id"]: s.get("expect", {}) for s in scenarios}
     for r in results:
-        lines.append(f"| {r['id']} | {r['class']} | {r['outcome']} | "
+        expect = expect_by_scenario.get(r["id"], {})
+        expected_outcomes = expect.get("outcome_any") or ([expect["outcome"]] if "outcome" in expect else [])
+        lines.append(f"| {r['id']} | {r['class']} | {' или '.join(expected_outcomes) or '—'} | {r['outcome']} | "
                      f"{'да' if r['ok'] else 'НЕТ'} | {'; '.join(r['failures'])[:120]} |")
     lines += ["", "| метрика | было | стало |", "|---|---|---|"]
     for key, value in metrics.items():
@@ -452,7 +525,10 @@ async def main_async(args: argparse.Namespace) -> int:
     setup_pool()
     from app import sessions  # noqa: F401 — контур должен быть поднят
 
-    print(f"батарея: {len(scenarios)} сценариев · батарея {battery_version()} · rev {git_rev()}")
+    # Taken before the first scenario: code edited during the run isn't the run's code.
+    run_start = await capture_run_start()
+
+    print(f"батарея: {len(scenarios)} сценариев · батарея {battery_version()} · rev {run_start['git_rev']}")
     results = []
     async with rl.client() as c:
         if unreachable_service_hints := await rl.describe_unreachable_services(c):
@@ -465,11 +541,11 @@ async def main_async(args: argparse.Namespace) -> int:
             print(f"[{mark}] {r['id']}: {r['outcome']} ({r['latency_s']}с)"
                   + ("" if r["ok"] else " ← " + "; ".join(r["failures"])[:140]))
 
-    run_dir = write_run(results, scenarios, args.label, notes=args.notes)
+    run_dir = write_run(results, scenarios, args.label, notes=args.notes, run_start=run_start)
     metrics = json.loads((run_dir / "metrics.json").read_text(encoding="utf-8"))["metrics"]
     print(f"\nпрогон: {run_dir.relative_to(ROOT)}")
     for key in ("outcome_pass", "tool_hit_rate", "schema_validity", "refusal_accuracy",
-                "routing_accuracy", "answered_by"):
+                "routing_accuracy", "model_calls_by_provider"):
         if key not in metrics:
             continue
         line = f"  {key}: {metrics[key]}"

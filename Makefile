@@ -45,7 +45,7 @@ help:
 install:
 ifdef UV
 	uv sync
-	uv export --quiet --frozen --no-default-groups --no-hashes --no-emit-project --format requirements-txt -o requirements.txt
+	uv export --quiet --frozen --no-default-groups --no-emit-project --format requirements-txt -o requirements.txt
 else
 	python -m pip install -r requirements.txt
 endif
