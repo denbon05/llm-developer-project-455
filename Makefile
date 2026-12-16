@@ -42,10 +42,12 @@ help:
 	@echo "make reset      - вернуть демо-данные моков в исходное"
 
 # requirements.txt follows uv.lock because Hexlet's checker installs from it.
+# No hashes: the checker adds a ruff pin on pip's command line, and a hashed
+# file makes pip demand a hash for that pin too. uv.lock keeps the hashes.
 install:
 ifdef UV
 	uv sync
-	uv export --quiet --frozen --no-default-groups --no-emit-project --format requirements-txt -o requirements.txt
+	uv export --quiet --frozen --no-default-groups --no-emit-project --no-hashes --format requirements-txt -o requirements.txt
 else
 	python -m pip install -r requirements.txt
 endif
