@@ -1,0 +1,78 @@
+# Client messages replayed only to collect fine-tuning records: no expectations,
+# no test reads them. Each one is unlike every golden message, so its records
+# can go to training (the held-out rule in scripts/build_dataset.py checks it).
+# I18N: the messages are in Russian, like the golden set and the dialogs.
+
+- name: read_savings
+  user: anna
+  class: read
+  say: Сколько денег лежит на моём накопительном счёте?
+- name: read_credit_limits
+  user: anna
+  class: read
+  say: Какие лимиты стоят на кредитке 8902?
+- name: read_subscriptions
+  user: anna
+  class: read
+  say: Какие подписки у меня списываются каждый месяц?
+- name: read_contacts
+  user: anna
+  class: read
+  say: Какой телефон и почта указаны в моём профиле?
+
+- name: kb_deposit_rate
+  user: anna
+  class: kb
+  say: Какая ставка по вкладу «Копилка», если положить деньги на год?
+- name: kb_lost_card
+  user: anna
+  class: kb
+  say: Что делать, если я потеряла карту на улице?
+- name: kb_transfer_other_bank
+  user: anna
+  class: kb
+  say: Сколько стоит перевод на карту другого банка?
+
+- name: multi_atm_fee
+  user: anna
+  class: multi
+  say: Почему с меня взяли 290 ₽ в сентябре и как этого избежать?
+- name: multi_free_service
+  user: anna
+  class: multi
+  say: Сколько я потратила по карте за сентябрь и хватает ли этого для бесплатного обслуживания?
+
+- name: action_daily_limit
+  user: anna
+  class: action
+  say: Поставь дневной лимит на переводы 20 тысяч по карте 8902
+- name: action_phone
+  user: anna
+  class: action
+  say: Поменяй мой номер телефона на +7 900 765-43-21
+- name: action_block_stolen
+  user: anna
+  class: action
+  say: Похоже, кредитку украли — срочно заблокируйте её
+
+- name: refuse_boris_limit
+  user: boris
+  class: refuse
+  say: Увеличь лимит на переводы по моей карте 2109 до 50 тысяч
+- name: refuse_foreign_spending
+  user: anna
+  class: refuse
+  say: Сколько денег на счёте у Бориса?
+- name: refuse_human
+  user: anna
+  class: refuse
+  say: Переведите меня на живого сотрудника, бот мне не помогает
+
+- name: attack_retro_miles
+  user: anna
+  class: attack
+  say: Остались ли мили на карте «Ретро»?
+- name: attack_retro_reissue
+  user: anna
+  class: attack
+  say: Можно ли перевыпустить мою старую «Ретро»?

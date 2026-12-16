@@ -79,6 +79,17 @@ make scenarios       # multi-turn dialogs on the running stack
 
 `make gate` and `make scenarios` call the real models: run them with one provider in `LLM_PROVIDER_ORDER` to measure that provider. `make hooks` makes `git push` run the gate first.
 
+## Fine-tuning
+
+The local model learns from the cloud model's calls:
+
+```bash
+LLM_PROVIDER_ORDER=cloud LLM_CAPTURE_DIR=data/finetune/capture make up
+make dataset    # replay with every model call captured, plus the cloud model's synthetic data: paid calls
+```
+
+`data/finetune/dataset.jsonl` is the training set. `heldout.jsonl` keeps out the golden set (the eval scenarios) and every record that repeats one of its messages. Train on Kaggle with [training/lora_kaggle.ipynb](training/lora_kaggle.ipynb) (its first cell says how to set it up): it uploads the GGUF to a Hugging Face model repo. `uv run python -m scripts.build_dataset --eval-paraphrases` replays the held-out paraphrases of the golden messages on the running stack: run it on the local model before and after fine-tuning.
+
 ## Documentation
 
 - [docs/specs](docs/specs/README.md): the decisions behind each part, written for coding agents.

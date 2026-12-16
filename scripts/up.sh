@@ -12,7 +12,7 @@ if ! tmux has-session -t "$session" 2>/dev/null; then
     # A tmux server that is already running doesn't see this shell's
     # variables, so the ones the services read are passed on explicitly.
     set --
-    for name in LLM_PROVIDER_ORDER LLM_TEMPERATURE LOG_LEVEL; do
+    for name in LLM_PROVIDER_ORDER LLM_TEMPERATURE LOG_LEVEL LLM_CAPTURE_DIR; do
         value=$(printenv "$name" || true)
         if [ -n "$value" ]; then
             set -- "$@" -e "$name=$value"

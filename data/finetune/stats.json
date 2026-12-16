@@ -1,0 +1,30 @@
+{
+  "total": 175,
+  "heldout": 113,
+  "dedup_removed": 0,
+  "by_source": {
+    "collect": 48,
+    "generate": 127
+  },
+  "by_class": {
+    "action": 22,
+    "attack": 36,
+    "kb": 46,
+    "multi": 9,
+    "read": 32,
+    "refuse": 30
+  },
+  "by_agent": {
+    "actions": 3,
+    "data": 4,
+    "editor": 41,
+    "kb": 16,
+    "ops": 2,
+    "planner": 107,
+    "tickets": 2
+  },
+  "classes_missing": [],
+  "teacher": "cloud:google/gemini-3.5-flash-lite",
+  "golden_set_version": "e6de0d62a397",
+  "date": "2026-12-16"
+}

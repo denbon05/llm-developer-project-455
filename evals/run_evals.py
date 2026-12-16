@@ -104,14 +104,26 @@ def short_sha256(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:12]
 
 
-async def hash_layer_components() -> dict[str, str]:
-    """Short sha256 of each prompt, output schema and tool the model works with,
-    and of the code that judges the planner's output."""
+async def list_tool_specs_by_server() -> dict[str, list[dict]]:
+    """Each MCP server's tools as the model gets them: name, description and
+    parameter schema. Listed in this process, no server has to run."""
     from actions.server import ACTIONS
-    from app import editor, planner, workers
     from services.accounts import accounts
     from services.kb import kb
     from services.transactions import transactions
+
+    mcp_server_by_name = {"accounts": accounts, "transactions": transactions, "kb": kb, "actions": ACTIONS}
+    return {
+        server_name: [{"name": tool.name, "description": tool.description, "input_schema": tool.input_schema}
+                      for tool in await server.list_tools()]
+        for server_name, server in mcp_server_by_name.items()
+    }
+
+
+async def hash_layer_components() -> dict[str, str]:
+    """Short sha256 of each prompt, output schema and tool the model works with,
+    and of the code that judges the planner's output."""
+    from app import editor, planner, workers
 
     prompts = {
         "planner": planner.PLANNER_PROMPT, "editor": editor.EDITOR_PROMPT,
@@ -121,12 +133,7 @@ async def hash_layer_components() -> dict[str, str]:
     components = {f"prompt:{name}": text for name, text in prompts.items()}
     components["schema:Plan"] = json.dumps(planner.Plan.model_json_schema(), sort_keys=True)
     components["tools:catalog"] = json.dumps(workers.CATALOG, sort_keys=True)
-    # Each tool as the model gets it from its MCP server: name, description and
-    # parameter schema. Listed in this process, no server has to run.
-    mcp_server_by_name = {"accounts": accounts, "transactions": transactions, "kb": kb, "actions": ACTIONS}
-    for server_name, server in mcp_server_by_name.items():
-        tool_specs = [{"name": tool.name, "description": tool.description, "input_schema": tool.input_schema}
-                      for tool in await server.list_tools()]
+    for server_name, tool_specs in (await list_tool_specs_by_server()).items():
         components[f"tools:{server_name}"] = json.dumps(tool_specs, sort_keys=True, ensure_ascii=False)
     # The plan the client's turn runs is the model's plan after this code: a
     # change here changes answers like a prompt does. Comments count too.
