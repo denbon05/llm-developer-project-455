@@ -90,6 +90,12 @@ make dataset    # replay with every model call captured, plus the cloud model's 
 
 `data/finetune/dataset.jsonl` is the training set. `heldout.jsonl` keeps out the golden set (the eval scenarios) and every record that repeats one of its messages. Train on Kaggle with [training/lora_kaggle.ipynb](training/lora_kaggle.ipynb) (its first cell says how to set it up): it uploads the GGUF to a Hugging Face model repo. `uv run python -m scripts.build_dataset --eval-paraphrases` replays the held-out paraphrases of the golden messages on the running stack: run it on the local model before and after fine-tuning.
 
+To run the fine-tuned model, download it from its private Hugging Face repo (with a token that can read it) and point `LLM_LOCAL_MODEL_PATH` in `.env` at it:
+
+```bash
+hf download denbon05/bank-chat-gemma-4-E4B-it-GGUF bank-chat-gemma-4-E4B-it-Q4_K_M.gguf --local-dir models
+```
+
 ## Documentation
 
 - [docs/specs](docs/specs/README.md): the decisions behind each part, written for coding agents.

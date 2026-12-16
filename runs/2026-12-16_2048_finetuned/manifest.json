@@ -1,0 +1,48 @@
+{
+  "date": "2026-12-16T20:48:59",
+  "git_rev": "d5a472d-dirty",
+  "battery_version": "e6de0d62a397",
+  "provider": {
+    "name": "local",
+    "model": "gemma-4-e4b-q4_k_m"
+  },
+  "inference": {
+    "temperature": 0.1,
+    "seed": null,
+    "guided": true,
+    "provider_order": [
+      "local"
+    ],
+    "routing_mode": "off",
+    "server_build": "b12774-171527522",
+    "server_model_file": "models/bank-chat-gemma-4-E4B-it-Q4_K_M.gguf",
+    "server_context": 16384,
+    "server_chat_template": "74a88f94c57c",
+    "server_lora": [],
+    "server_generation_defaults": "9b2ef12fa728"
+  },
+  "layer": {
+    "code:plan_check": "e4d8fb378d6a",
+    "code:plan_gate": "bca203e88b9d",
+    "code:plan_repair": "c406a4bdc66c",
+    "prompt:actions": "983deb8940ad",
+    "prompt:actions_no_write": "0a7ced1270d2",
+    "prompt:data": "c65f865d8bc1",
+    "prompt:editor": "15473c029448",
+    "prompt:kb": "13b01baeeb12",
+    "prompt:ops": "d27bca5b0c97",
+    "prompt:plan_repair": "124120c83320",
+    "prompt:planner": "a4a7329640d4",
+    "prompt:tickets": "7cea6f69c3f6",
+    "schema:Plan": "fe71586648ef",
+    "tools:accounts": "1c2f96e1211e",
+    "tools:actions": "64015f56895b",
+    "tools:catalog": "b0754f1bbfe6",
+    "tools:kb": "0ae75355fe9c",
+    "tools:transactions": "5cfa4e78b896"
+  },
+  "model_version": "",
+  "label": "finetuned",
+  "notes": "LoRA fine-tune from Kaggle (training/lora_kaggle.ipynb), GGUF sha256 01208992f9eb",
+  "run": "2026-12-16_2048_finetuned"
+}
