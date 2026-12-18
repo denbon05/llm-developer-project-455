@@ -1,5 +1,5 @@
 {
-  "current": "v0.2",
+  "current": "v0.3",
   "models": {
     "gemma-4-e4b-it-q4_k_m": {
       "file": "gemma-4-E4B-it-Q4_K_M.gguf",
@@ -7,6 +7,13 @@
       "bytes": 5335291936,
       "path": "models/gemma-4-E4B-it-Q4_K_M.gguf",
       "source": "hf://lmstudio-community/gemma-4-E4B-it-GGUF@99210a71094c6aa8559f764e0cadedd7d89de94d"
+    },
+    "bank-chat-gemma-4-e4b-it-q4_k_m": {
+      "file": "bank-chat-gemma-4-E4B-it-Q4_K_M.gguf",
+      "sha256": "01208992f9ebf2e5c37f903160558dbefb6ae7055518c76d872f717f7db183e1",
+      "bytes": 5331575040,
+      "path": "models/bank-chat-gemma-4-E4B-it-Q4_K_M.gguf",
+      "source": "hf://denbon05/bank-chat-gemma-4-E4B-it-GGUF@v1"
     }
   },
   "releases": {
@@ -40,6 +47,26 @@
       "provider": {
         "name": "local",
         "model": "gemma-4-e4b-it-q4_k_m"
+      }
+    },
+    "v0.3": {
+      "date": "2026-12-18T15:24:37",
+      "git_rev": "9767ca5",
+      "run": "runs/2026-12-18_1523_v0.3-finetuned",
+      "status": "candidate",
+      "notes": "fine-tuned Gemma 4 E4B Q4_K_M (LoRA, step 5)",
+      "model": "bank-chat-gemma-4-e4b-it-q4_k_m",
+      "launch": {
+        "cmd": "llama-server",
+        "args": [
+          "--reasoning",
+          "off"
+        ],
+        "note": "args — флаги стека сверх базовых из scripts/launch_local.py (--launch-args)"
+      },
+      "provider": {
+        "name": "local",
+        "model": "bank-chat-gemma-4-e4b-it-q4_k_m"
       }
     }
   },
