@@ -1,6 +1,14 @@
 {
-  "current": "v0.1",
-  "models": {},
+  "current": "v0.2",
+  "models": {
+    "gemma-4-e4b-it-q4_k_m": {
+      "file": "gemma-4-E4B-it-Q4_K_M.gguf",
+      "sha256": "0ffb122c8b6921f13cbc34186e052524d0b5803b17f4867b7197a561400b3770",
+      "bytes": 5335291936,
+      "path": "models/gemma-4-E4B-it-Q4_K_M.gguf",
+      "source": "hf://lmstudio-community/gemma-4-E4B-it-GGUF@99210a71094c6aa8559f764e0cadedd7d89de94d"
+    }
+  },
   "releases": {
     "v0.1": {
       "date": "2026-12-18T14:27:49",
@@ -12,6 +20,26 @@
       "provider": {
         "name": "cloud",
         "model": "google/gemini-3.5-flash-lite"
+      }
+    },
+    "v0.2": {
+      "date": "2026-12-18T14:50:53",
+      "git_rev": "52f835b",
+      "run": "runs/2026-12-18_1449_v0.2-base",
+      "status": "stable",
+      "notes": "base Gemma 4 E4B Q4_K_M",
+      "model": "gemma-4-e4b-it-q4_k_m",
+      "launch": {
+        "cmd": "llama-server",
+        "args": [
+          "--reasoning",
+          "off"
+        ],
+        "note": "args — флаги стека сверх базовых из scripts/launch_local.py (--launch-args)"
+      },
+      "provider": {
+        "name": "local",
+        "model": "gemma-4-e4b-it-q4_k_m"
       }
     }
   },
