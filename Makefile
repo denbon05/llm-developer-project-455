@@ -28,7 +28,7 @@ help:
 	@echo "                  0-5 контур, 6 провайдеры, 7 батарея, 8 guided decoding, 9 выпуск,"
 	@echo "                  10 малые модели, 11 гибрид и деградация, 12 экономика, 13 датасет"
 	@echo "make hooks      - подключить .githooks (pre-push гоняет гейт)"
-	@echo "make eval       - прогон eval-батареи в runs/"
+	@echo "make eval       - прогон eval-батареи в runs/; LABEL=метка (без неё черновик)"
 	@echo "make gate       - прогон батареи и сверка с thresholds.json"
 	@echo "make gate-last  - сверка последнего прогона (runs/last), без нового прогона"
 	@echo "make smoke-battery - короткая батарея для проверки выпуска"
@@ -71,9 +71,11 @@ up: infra
 down:
 	./scripts/down.sh
 
-# The flags of scripts/launch_local.py, which needs a released version.
+# A candidate model before its release, with the flags of scripts/launch_local.py,
+# which serves released versions. Variables exported in the shell win over .env,
+# as for the services: LLM_LOCAL_MODEL_PATH=... make llm serves another file.
 llm:
-	. ./.env; exec llama-server -m "$$LLM_LOCAL_MODEL_PATH" --alias "$$LLM_LOCAL_MODEL" \
+	exported=$$(export -p); . ./.env; eval "$$exported"; exec llama-server -m "$$LLM_LOCAL_MODEL_PATH" --alias "$$LLM_LOCAL_MODEL" \
 		-c $${LLM_LOCAL_CTX:-16384} -ngl 99 -fa on --parallel 1 --jinja \
 		--host 127.0.0.1 --port 8081 --reasoning off
 
@@ -117,8 +119,10 @@ smoke:
 hooks:
 	git config core.hooksPath .githooks
 
+# LABEL=v0.2-base names the run: git ignores runs without a label (runs/*_run/),
+# and a release needs a run it can commit.
 eval:
-	$(RUN) python -m evals.run_evals
+	$(RUN) python -m evals.run_evals --label $(LABEL)
 
 gate:
 	$(RUN) python -m evals.run_evals --gate

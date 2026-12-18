@@ -33,18 +33,18 @@ cp .env.example .env
 make infra migrate seed         # Postgres in Docker, schema, demo data
 ```
 
-Download the local model; git ignores `models/`:
+Download the local model; git ignores `models/`. The URL names the repository's commit, not `main`: the file on `main` was uploaded four times, and the released version pins this one by its sha256:
 
 ```bash
 mkdir -p models
 curl -fL -o models/gemma-4-E4B-it-Q4_K_M.gguf \
-  https://huggingface.co/lmstudio-community/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf
+  https://huggingface.co/lmstudio-community/gemma-4-E4B-it-GGUF/resolve/99210a71094c6aa8559f764e0cadedd7d89de94d/gemma-4-E4B-it-Q4_K_M.gguf
 ```
 
 In `.env`, fill in the providers:
 
 - `LLM_LOCAL_MODEL_PATH`: the path to the GGUF file, `models/gemma-4-E4B-it-Q4_K_M.gguf`;
-- `LLM_LOCAL_MODEL`: the name the server gives the model;
+- `LLM_LOCAL_MODEL`: the name the server gives the model, one per file (`gemma-4-e4b-it-q4_k_m`): a release records the file under it;
 - `LLM_LOCAL_BASE_URL=http://127.0.0.1:8081/v1` and `LLM_LOCAL_STACK=llama.cpp` for `make llm`;
 - `LLM_CLOUD_*`: an OpenAI-compatible cloud endpoint, its model and key;
 - `LLM_PROVIDER_ORDER`: the providers to try, in order (`cloud,local`, or `local` alone).
@@ -93,7 +93,7 @@ make dataset    # replay with every model call captured, plus the cloud model's 
 To run the fine-tuned model, download it from its private Hugging Face repo (with a token that can read it) and point `LLM_LOCAL_MODEL_PATH` in `.env` at it:
 
 ```bash
-hf download denbon05/bank-chat-gemma-4-E4B-it-GGUF bank-chat-gemma-4-E4B-it-Q4_K_M.gguf --local-dir models
+hf download denbon05/bank-chat-gemma-4-E4B-it-GGUF bank-chat-gemma-4-E4B-it-Q4_K_M.gguf --revision v1 --local-dir models
 ```
 
 ## Documentation

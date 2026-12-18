@@ -36,6 +36,8 @@ def main() -> None:
         print(f"{args.version} уже current")
         raise SystemExit(0)
 
+    # POST-QA: roll back the whole release, its tag's code and prompts too. Now
+    # only the model and its launch flags change, while the code stays at HEAD.
     data["current"] = args.version
     data.setdefault("_rollbacks", []).append({
         "date": datetime.now().isoformat(timespec="seconds"),
@@ -64,6 +66,9 @@ def main() -> None:
         print("перезапустите локальный сервер: python -m scripts.launch_local --check")
         print("и api с LLM_PROVIDER_ORDER=local,cloud, затем make verify")
 
+    # POST-QA: run these smoke evals after the restart, by restarting here: now
+    # they reach the server of the version being rolled back from. Until then
+    # `launch_local --check` after the restart confirms the rollback.
     print("подтверждение прогоном: smoke-батарея…")
     import asyncio
 

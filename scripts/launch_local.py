@@ -24,6 +24,9 @@ sys.path.insert(0, str(ROOT))
 
 import httpx2 as httpx
 
+# The stack, the context and the port come from .env, as the backend reads them.
+from core import config  # noqa: F401
+
 VERSIONS_FILE = ROOT / "versions.json"
 
 
@@ -107,11 +110,28 @@ def main() -> None:
         raise SystemExit(1)
     print(f"сервер поднялся (pid {proc.pid})")
 
-    if args.check:
-        from scripts.check_version import main as check_main
+    # The script stays in the foreground with its server, like the other
+    # services: Ctrl-C and make down stop the server too.
+    try:
+        if args.check:
+            from scripts.check_version import main as check_main
 
-        sys.argv = ["check_version"]
-        check_main()
+            sys.argv = ["check_version"]
+            try:
+                check_main()
+            except SystemExit as check_exit:
+                if check_exit.code:
+                    # A server whose version isn't confirmed gets no traffic.
+                    print("версия не подтверждена: сервер остановлен")  # I18N: the message.
+                    proc.terminate()
+                    proc.wait()
+                    raise
+        raise SystemExit(proc.wait())
+    except KeyboardInterrupt:
+        # Ctrl-C in a terminal reaches the server as well; an interrupt sent to
+        # this process alone doesn't, so the server is stopped here too.
+        proc.terminate()
+        proc.wait()
 
 
 if __name__ == "__main__":
