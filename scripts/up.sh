@@ -31,6 +31,10 @@ if ! tmux has-session -t "$session" 2>/dev/null; then
         # Keep the panes even, or the next split has no room.
         tmux select-layout -t "$session" tiled
     done
+    # Stack the panes one above another, each the full width: a log line
+    # stays on one row. Ctrl-b, then z shows one pane on the whole screen
+    # and back.
+    tmux select-layout -t "$session" even-vertical
 
     # The service's name on each pane's top border.
     tmux set-option -w -t "$session" pane-border-status top

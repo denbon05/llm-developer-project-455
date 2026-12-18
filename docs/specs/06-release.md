@@ -28,9 +28,18 @@ A release pins what the model layer answers with: the GGUF file (sha256 and sour
 ## Rollback
 
 - `scripts/rollback.py` switches `current` and commits `versions.json`. The confirmation is `launch_local --check` after the restart.
+- The course rolls back to v0.1. The drill swapped the file of v0.3, so it rolled back to v0.2, the version before it. Steps and results are in `docs/versions.md`.
+
+## Runs
+
+- v0.1 `2026-12-18_1405_v0.1-cloud`, v0.2 `2026-12-18_1449_v0.2-base`, v0.3 `2026-12-18_1523_v0.3-finetuned`: each 16/16, committed by its release. `2026-12-18_1445_v0.2-base` repeats v0.2 on the same commit.
+- Labelled runs stay in git, red ones included (step 11 compares them). Drafts `runs/*_run/` don't.
 
 ## Known issues
 
 - `rollback.py` runs its smoke evals before the restart, so they reach the server of the version being rolled back from (`# POST-QA:` there).
 - A rollback switches only the model and its flags. Code and prompts stay at HEAD (`# POST-QA:` there).
+- `make verify` doesn't compare the prompts, code and schemas the stack runs with the release run's `layer` hashes in its manifest. Goes with the rollback of code and prompts.
+- `make verify` runs the smoke evals after a failed check (`# POST-QA:` in `scripts/check_version.py`).
+- `release.py` doesn't refuse a version that is already released: it overwrites the record and commits, and `git tag` then fails on the existing tag.
 - The proving run's file is compared by path. A file replaced at the same path between the run and the release passes, and the release pins the replaced file's sha256, so verify passes too.

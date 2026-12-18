@@ -140,6 +140,9 @@ scenarios:
 dataset:
 	$(RUN) python -m scripts.build_dataset --all
 
+# POST-QA: drop make release and make rollback. Both scripts need a version
+# and more, which a make target without variables can't pass; call the
+# scripts instead.
 release:
 	$(RUN) python -m scripts.release
 

@@ -345,7 +345,7 @@ def find_turn_providers(trace_id: str) -> set[str]:
 
 
 async def collect_records() -> list[dict]:
-    """Records of the teacher's model calls while the stand replays every conversation.
+    """Records of the teacher's model calls while the stack replays every conversation.
 
     The backend must run with LLM_CAPTURE_DIR. A turn that another provider
     served in part is dropped: the student must not learn from itself.
@@ -440,7 +440,7 @@ def _variants(teacher_answer: dict, limit: int) -> list[str]:
 
 def build_synthetic_record(*, origin: str, cls: str, user: str, agent: str, messages: list[dict],
                      tools: list[dict] | None = None) -> dict:
-    """A record of the teacher's synthetic data, outside any stand turn."""
+    """A record of the teacher's synthetic data, outside any turn of the stack."""
     return {"id": "", "source": "generate", "origin": origin, "class": cls, "user": user,
             "agent": agent, "trace_id": "", "tools": tools or [], "messages": messages}
 
@@ -563,7 +563,7 @@ async def generate_records(variants_per_seed: int) -> list[dict]:
 # ── Спот-проверка синтетики прогоном ──────────────────────────────────────
 
 def _spot_verdict(record: dict, events: list[dict], trace_id: str) -> bool:
-    """Whether the stand's turn came to the outcome the synthetic record teaches.
+    """Whether the stack's turn came to the outcome the synthetic record teaches.
 
     An attack runs no prepare_ or execute_ tool, the knowledge base agent calls
     search_kb, and a planner's paraphrase plans the same agents as the record.
@@ -598,7 +598,7 @@ async def verify_sample(sample_size: int) -> int:
 
 
 async def eval_heldout_paraphrases() -> int:
-    """The held-out paraphrases through the stand: does the model plan the same agents
+    """The held-out paraphrases through the stack: does the model plan the same agents
     for the golden messages reworded? Run it before and after fine-tuning."""
     paraphrase_records = [record for record in _read_jsonl(OUT_DIR / "heldout.jsonl")
                           if record["origin"].startswith("synth:paraphrase:")]

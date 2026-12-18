@@ -1,11 +1,34 @@
-# Таблица версий (выпуск)
+# Versions
 
-Версия = git-тег = запись в versions.json; у каждой — прогон-доказательство.
+A version is a git tag plus a record in `versions.json`: the model file with its sha256 and source, the launch flags, the commit of the code and prompts, and the eval run that proves this combination. `current` in `versions.json` names the version the stack should serve. Now it is **v0.2**.
 
-| версия | состав | метрики (run) | статус |
-|---|---|---|---|
-| v0.1 | облачный baseline | TODO: outcome/schema/refusal из runs/… | baseline |
-| v0.2 | локаль + адаптация | TODO | candidate |
+| Version | Contents | Code | Proving run | Metrics | Status |
+| --- | --- | --- | --- | --- | --- |
+| v0.1 | Cloud: `google/gemini-3.5-flash-lite` | `1ffe558` | `runs/2026-12-18_1405_v0.1-cloud` | 16/16; 40 cloud calls, 51,203 tokens, 53.6 s | baseline |
+| v0.2 | Base Gemma 4 E4B Q4_K_M from `lmstudio-community/gemma-4-E4B-it-GGUF` at commit `99210a7`, `--reasoning off` | `52f835b` | `runs/2026-12-18_1449_v0.2-base` | 16/16; 44 local calls, 51,615 tokens, 208.9 s | stable |
+| v0.3 | Gemma 4 E4B Q4_K_M fine-tuned with LoRA (step 5), `denbon05/bank-chat-gemma-4-E4B-it-GGUF` at tag `v1`, `--reasoning off` | `9767ca5` | `runs/2026-12-18_1523_v0.3-finetuned` | 16/16; 41 local calls, 48,157 tokens, 271.6 s | candidate |
 
-Правила: тег ставит scripts/release.py только на зелёном runs/last;
-откат — scripts/rollback.py + smoke-батарея («откат — тоже прогон»).
+All three runs score 1.0 on the outcome, tool hit rate, schema validity and refusal accuracy. A time is the sum of the 16 scenarios, each measured from the client's message to the reply.
+
+- **baseline**: the reference the others are compared with.
+- **candidate**: proven by its run, not yet served to clients.
+- **stable**: served to clients.
+
+v0.3 stays a candidate. On the 16 scenarios it needs fewer calls and tokens than v0.2, but one run each doesn't separate the two models, and the time differs between runs of the same model.
+
+`runs/2026-12-18_1445_v0.2-base` repeats the v0.2 run on the same commit: 16/16, 44 local calls, 53,649 tokens, 202.4 s.
+
+## Rollback drill, 2026-12-18
+
+1. v0.3 was served. The fine-tuned GGUF was replaced at its path with a link to the base file.
+2. `make verify` failed on two checks: the sha256 of the file, and the chat template the server reports (`74a88f94c57c` in the run, `603a42db292c` on the server), so the server had loaded the swapped file. The smoke evals still passed: the base model answers those 3 scenarios as well, and only the file and settings checks catch the swap.
+3. `python -m scripts.rollback v0.2` switched `current` (commit `d20d453`). The stack restarted on the v0.2 file, and `python -m scripts.launch_local --check` passed every check.
+4. The fine-tuned file is back, and its sha256 matches the v0.3 record again.
+
+## Commands
+
+- Release: commit the code, run `make eval LABEL=<label>`, then right away
+  `python -m scripts.release vX.Y --status candidate --notes "..."`. A local version adds `--local --launch-args="..." --model-source hf://<repo>@<revision>`.
+- Serve the current version and check it: `python -m scripts.launch_local --check`.
+- Check what the stack serves: `make verify`.
+- Roll back: `python -m scripts.rollback vX.Y`, restart the model with `launch_local --check`.

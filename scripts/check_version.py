@@ -134,6 +134,9 @@ def main() -> None:
             server_url=base_url.removesuffix("/v1"), release=release)
 
     # 3. поведение: smoke-батарея
+    # POST-QA: when a check above failed, print the two below as skipped and
+    # stop: the version is already unconfirmed, and the smoke evals take half
+    # a minute. Keep the checks above together, they explain each other.
     if not args.skip_battery:
 
         battery_failed = asyncio_run_battery()
