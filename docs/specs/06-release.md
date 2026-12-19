@@ -41,5 +41,6 @@ A release pins what the model layer answers with: the GGUF file (sha256 and sour
 - A rollback switches only the model and its flags. Code and prompts stay at HEAD (`# POST-QA:` there).
 - `make verify` doesn't compare the prompts, code and schemas the stack runs with the release run's `layer` hashes in its manifest. Goes with the rollback of code and prompts.
 - `make verify` runs the smoke evals after a failed check (`# POST-QA:` in `scripts/check_version.py`).
+- A release makes its version `current` whatever its status, so a candidate is what `launch_local` serves until a rollback.
 - `release.py` doesn't refuse a version that is already released: it overwrites the record and commits, and `git tag` then fails on the existing tag.
 - The proving run's file is compared by path. A file replaced at the same path between the run and the release passes, and the release pins the replaced file's sha256, so verify passes too.

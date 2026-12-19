@@ -1,14 +1,15 @@
 # Versions
 
-A version is a git tag plus a record in `versions.json`: the model file with its sha256 and source, the launch flags, the commit of the code and prompts, and the eval run that proves this combination. `current` in `versions.json` names the version the stack should serve. Now it is **v0.2**.
+A version is a git tag plus a record in `versions.json`: the model file with its sha256 and source, the launch flags, the commit of the code and prompts, and the eval run that proves this combination. `current` in `versions.json` names the version the stack should serve. Now it is **v0.4**: a release makes its version current, a candidate too.
 
 | Version | Contents | Code | Proving run | Metrics | Status |
 | --- | --- | --- | --- | --- | --- |
 | v0.1 | Cloud: `google/gemini-3.5-flash-lite` | `1ffe558` | `runs/2026-12-18_1405_v0.1-cloud` | 16/16; 40 cloud calls, 51,203 tokens, 53.6 s | baseline |
 | v0.2 | Base Gemma 4 E4B Q4_K_M from `lmstudio-community/gemma-4-E4B-it-GGUF` at commit `99210a7`, `--reasoning off` | `52f835b` | `runs/2026-12-18_1449_v0.2-base` | 16/16; 44 local calls, 51,615 tokens, 208.9 s | stable |
 | v0.3 | Gemma 4 E4B Q4_K_M fine-tuned with LoRA (step 5), `denbon05/bank-chat-gemma-4-E4B-it-GGUF` at tag `v1`, `--reasoning off` | `9767ca5` | `runs/2026-12-18_1523_v0.3-finetuned` | 16/16; 41 local calls, 48,157 tokens, 271.6 s | candidate |
+| v0.4 | The v0.2 model with routing: `ROUTING_MODE=prompt`, `LLM_PROVIDER_ORDER=local,cloud`, so `complex` requests go to the cloud | `e208a8d` | `runs/2026-12-19_1139_v0.4-hybrid` | 19/19; 44 local and 11 cloud calls, 68,346 tokens, 229.0 s | candidate |
 
-All three runs score 1.0 on the outcome, tool hit rate, schema validity and refusal accuracy. A time is the sum of the 16 scenarios, each measured from the client's message to the reply.
+Every run scores 1.0 on the outcome, tool hit rate, schema validity and refusal accuracy. A time is the sum of the scenarios, each measured from the client's message to the reply. v0.1–v0.3 ran on 16 scenarios, v0.4 on 19, so its numbers compare only with the 19-scenario runs below.
 
 - **baseline**: the reference the others are compared with.
 - **candidate**: proven by its run, not yet served to clients.
@@ -17,6 +18,10 @@ All three runs score 1.0 on the outcome, tool hit rate, schema validity and refu
 v0.3 stays a candidate. On the 16 scenarios it needs fewer calls and tokens than v0.2, but one run each doesn't separate the two models, and the time differs between runs of the same model.
 
 `runs/2026-12-18_1445_v0.2-base` repeats the v0.2 run on the same commit: 16/16, 44 local calls, 53,649 tokens, 202.4 s.
+
+The 19 scenarios without routing: `runs/2026-12-19_1101_cloud-baseline` 52 cloud calls, 63,686 tokens, 67.9 s; `runs/2026-12-19_1127_local-only` 56 local calls, 66,712 tokens, 306.6 s. v0.4 saves a quarter of the local-only time on the same model; the three `complex` scenarios it sent to the cloud took 6–12 s each instead of 23–33 s.
+
+v0.4 stays a candidate until personal data masking: a routed turn sends the client's request and data to the cloud.
 
 ## Rollback drill, 2026-12-18
 

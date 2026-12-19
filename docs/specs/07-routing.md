@@ -48,7 +48,11 @@ Before a turn's first model call the message gets a track, and the track picks t
 - `rule` misses on held-out phrases: a wish without an infinitive («хочу чтобы вы заблокировали»), a card named without digits («по карте всё про»), a product name without a kb word («карту Ретро»), «почему?» after the facts, «составь план», requests for a calculation or a trend.
 - The held-out labels and the model's prompt come from the same track definitions.
 
-Eval scenarios, draft run on uncommitted code before the review, `LLM_PROVIDER_ORDER=local,cloud`, `ROUTING_MODE=rule`: 19/19, `routing_accuracy` 1.0, 40 local and 15 cloud calls. The 4 `complex` scenarios ran fully on the cloud in 5–6 s each; on the local model alone they pass too, in 25–54 s each.
+Eval scenarios, 19 of them, 5 with `expect.track` `complex`, local model v0.2, 2026-12-19:
+
+- `local-only` (`LLM_PROVIDER_ORDER=local`, routing off): 19/19, 56 local calls, 306.6 s.
+- `v0.4-hybrid` (`local,cloud`, `prompt`): 19/19, `routing_accuracy` 0.89, 44 local and 11 cloud calls, 229.0 s. The two misses are the seen ones above: `read_whoami` went `simple_read` and `multi_explain_fee` `kb`, so both ran on the local model and passed there. The other three `complex` scenarios ran on the cloud in 6–12 s each, against 23–33 s on the local model alone.
+- Released as v0.4, a candidate: see `docs/versions.md`.
 
 ## Known issues
 
