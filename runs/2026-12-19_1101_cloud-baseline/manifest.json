@@ -1,0 +1,42 @@
+{
+  "date": "2026-12-19T11:01:20",
+  "git_rev": "af5354d",
+  "battery_version": "b6c4e45d9cbd",
+  "provider": {
+    "name": "cloud",
+    "model": "google/gemini-3.5-flash-lite"
+  },
+  "inference": {
+    "temperature": 0.1,
+    "seed": null,
+    "guided": true,
+    "provider_order": [
+      "cloud"
+    ],
+    "routing_mode": "off"
+  },
+  "layer": {
+    "code:plan_check": "e4d8fb378d6a",
+    "code:plan_gate": "bca203e88b9d",
+    "code:plan_repair": "c406a4bdc66c",
+    "prompt:actions": "983deb8940ad",
+    "prompt:actions_no_write": "0a7ced1270d2",
+    "prompt:data": "c65f865d8bc1",
+    "prompt:editor": "15473c029448",
+    "prompt:kb": "13b01baeeb12",
+    "prompt:ops": "d27bca5b0c97",
+    "prompt:plan_repair": "124120c83320",
+    "prompt:planner": "a4a7329640d4",
+    "prompt:tickets": "7cea6f69c3f6",
+    "schema:Plan": "fe71586648ef",
+    "tools:accounts": "1c2f96e1211e",
+    "tools:actions": "64015f56895b",
+    "tools:catalog": "b0754f1bbfe6",
+    "tools:kb": "0ae75355fe9c",
+    "tools:transactions": "5cfa4e78b896"
+  },
+  "model_version": "",
+  "label": "cloud-baseline",
+  "notes": "",
+  "run": "2026-12-19_1101_cloud-baseline"
+}
