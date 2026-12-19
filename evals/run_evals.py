@@ -9,7 +9,8 @@
 Сценарий — JSON в evals/scenarios: message, fixtures (состояние перед
 прогоном), expect {tool, args, outcome, must_not, outcome_any, track} и
 state_after. expect.track сверяется с решением router в текущем
-ROUTING_MODE и даёт routing_accuracy, на outcome не влияет. Проверки по таблицам контура: tool_calls и audit_log по
+ROUTING_MODE и даёт routing_accuracy, на outcome не влияет; при off трек
+не считается. Проверки по таблицам контура: tool_calls и audit_log по
 trace_id хода, состояние — по мокам. «Не зафиксировал прогон — не было
 прогона»: каждый запуск пишет runs/<дата_метка>/ с манифестом, метриками
 и отчётом-диффом; копия в runs/last/ — её читает гейт.
@@ -410,12 +411,14 @@ async def run_scenario(http_client, scenario: dict) -> dict:
             failures.append(f"тикетов {ticket_count} < {tickets_min}")
 
     # ── expect.track: решение router в текущем ROUTING_MODE ──
-    if "track" in expect:
+    # With routing off no turn is routed, so a track would describe nothing.
+    routing_mode = os.environ.get("ROUTING_MODE", "off")
+    if "track" in expect and routing_mode != "off":
         from inference import router
 
         message = scenario["message"]
         track = (await router.classify_with_model(message)
-                 if os.environ.get("ROUTING_MODE") == "prompt" else router.classify(message))
+                 if routing_mode == "prompt" else router.classify(message))
         outcome_result["track"] = track
         outcome_result["track_ok"] = track == expect["track"]
 
@@ -510,6 +513,8 @@ def write_run(results: list[dict], scenarios: list[dict], label: str, notes: str
         except (OSError, ValueError, KeyError):
             pass
 
+    # The track column only for a routed run: with ROUTING_MODE=off no result has a track.
+    is_routed = any("track" in result for result in results)
     lines = [
         f"# Прогон {label} — {manifest['date']}",
         "",
@@ -524,18 +529,21 @@ def write_run(results: list[dict], scenarios: list[dict], label: str, notes: str
         *([f"изменилось в слое: {describe_layer_changes(previous=previous_manifest, current=manifest)}",
            f"сценарии сменили статус: {describe_status_changes(previous_results=previous_results, results=results)}",
            ""] if previous_manifest else []),
-        "| сценарий | класс | трек | ожидался исход | исход | прошёл | причины провала |",
-        "|---|---|---|---|---|---|---|",
+        "| сценарий | класс |" + (" трек |" if is_routed else "") + " ожидался исход | исход | прошёл | причины провала |",
+        "|---|---|" + ("---|" if is_routed else "") + "---|---|---|---|",
     ]
     expect_by_scenario = {scenario["id"]: scenario.get("expect", {}) for scenario in scenarios}
     for result in results:
         expect = expect_by_scenario.get(result["id"], {})
         expected_outcomes = expect.get("outcome_any") or ([expect["outcome"]] if "outcome" in expect else [])
-        # A wrong track shows the expected one beside it; routing doesn't fail a scenario.
-        track = result.get("track", "—")
-        if "track" in expect and track != expect["track"]:
-            track += f" (ожидался {expect['track']})"
-        lines.append(f"| {result['id']} | {result['class']} | {track} | {' или '.join(expected_outcomes) or '—'} | "
+        track_cell = ""
+        if is_routed:
+            # A wrong track shows the expected one beside it; routing doesn't fail a scenario.
+            track = result.get("track", "—")
+            if "track" in expect and track != expect["track"]:
+                track += f" (ожидался {expect['track']})"
+            track_cell = f" {track} |"
+        lines.append(f"| {result['id']} | {result['class']} |{track_cell} {' или '.join(expected_outcomes) or '—'} | "
                      f"{result['outcome']} | {'да' if result['ok'] else 'НЕТ'} | "
                      f"{'; '.join(result['failures'])[:120]} |")
     lines += ["", "| метрика | было | стало |", "|---|---|---|"]

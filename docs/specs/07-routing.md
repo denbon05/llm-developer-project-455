@@ -31,7 +31,7 @@ Before a turn's first model call the message gets a track, and the track picks t
 
 - `evals/routing/`: `seen.json` and `held_out.json`, each with `cases` of `text` and `track`. Every rule has at least one seen phrase. Held-out phrases were written by an agent that saw the track definitions but not the rules, and by the developer after the rules were written; the rules are never tuned on them. `held_out.json` only grows: a phrase used to change the rules or the prompt moves to `seen.json` in the same commit, so the move shows in review.
 - `python -m evals.routing_check [--modes rule prompt cascade]` adds the eval scenarios' messages with `expect.track` to the seen phrases, counts phrases that are the same for the rules (`prepare_for_patterns`) once, refuses unknown labels, and prints per mode: track and provider accuracy on seen and held-out phrases, model calls, failed model calls, median time per phrase, and the misses. A failed model call is a miss, with no fallback. `rule` needs no model server.
-- Eval scenarios: every one has `expect.track`. The runner (template code) asks the router in its own `ROUTING_MODE`: rules for `off` and `rule`, the model for `prompt`. `routing_accuracy` is in the metrics and the chosen track in the report's «трек» column.
+- Eval scenarios: every one has `expect.track`. The runner (template code) asks the router in its own `ROUTING_MODE`: the rules for `rule`, the model for `prompt`. `routing_accuracy` is in the metrics and the chosen track in the report's «трек» column. With `off` no turn is routed, so the runner counts no track: no `routing_accuracy`, no «трек» column.
 - Class `complex` (`complex_compare_cards`, `complex_spending_advice`, `complex_limit_and_overrun`), plus `multi_explain_fee` and `read_whoami` labelled `complex`: without them a routed run sends nothing to the cloud.
 
 ## Results
@@ -57,7 +57,7 @@ Eval scenarios, draft run on uncommitted code before the review, `LLM_PROVIDER_O
 - `prompt` asks the local model even when it cools down after a failure or isn't in `LLM_PROVIDER_ORDER`: a hung local server adds `MODEL_TIMEOUT_SEC` to every turn. Hybrid mode and degradation will use the rules then.
 - The track comes from the current message alone: «а по второй?» after a request about card 4417 has no rule and goes `simple_read`.
 - `versions.json` doesn't record `ROUTING_MODE`; a release names it only in `--notes`, so verify and rollback can't restore it (`# POST-QA:` in `scripts/release.py`).
-- The runner reads `ROUTING_MODE` from its own shell, the app from its panes: when they differ, `routing_accuracy` describes routing that didn't happen. In `off` runs it reports the rules' accuracy.
+- The runner reads `ROUTING_MODE` from its own shell, the app from its panes: when they differ, `routing_accuracy` describes routing that didn't happen.
 - The local model may reason on any request despite `--reasoning off` (see Results); that slows the app's other local calls too, not only routing.
 - «Reasoning means `complex`» rests on 2 phrases. A plain request the model reasons about goes to the cloud; fresh held-out phrases would show how often.
 - `prompt` is not deterministic (`LLM_TEMPERATURE`, 0.1 by default): two runs differed on one held-out phrase, «какая комисия была у моего последнего перевода?» went `complex` once.
