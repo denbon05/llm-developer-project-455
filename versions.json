@@ -1,5 +1,5 @@
 {
-  "current": "v0.2",
+  "current": "v0.4",
   "models": {
     "gemma-4-e4b-it-q4_k_m": {
       "file": "gemma-4-E4B-it-Q4_K_M.gguf",
@@ -67,6 +67,26 @@
       "provider": {
         "name": "local",
         "model": "bank-chat-gemma-4-e4b-it-q4_k_m"
+      }
+    },
+    "v0.4": {
+      "date": "2026-12-19T11:43:24",
+      "git_rev": "e208a8d",
+      "run": "runs/2026-12-19_1139_v0.4-hybrid",
+      "status": "candidate",
+      "notes": "base Gemma 4 E4B Q4_K_M, routing prompt, local,cloud",
+      "model": "gemma-4-e4b-it-q4_k_m",
+      "launch": {
+        "cmd": "llama-server",
+        "args": [
+          "--reasoning",
+          "off"
+        ],
+        "note": "args — флаги стека сверх базовых из scripts/launch_local.py (--launch-args)"
+      },
+      "provider": {
+        "name": "local",
+        "model": "gemma-4-e4b-it-q4_k_m"
       }
     }
   },
