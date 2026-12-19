@@ -414,8 +414,9 @@ async def run_scenario(http_client, scenario: dict) -> dict:
         from inference import router
 
         message = scenario["message"]
-        track = (await router.classify_with_model(message)  # pyright: ignore[reportAttributeAccessIssue] — TODO(малые модели)
+        track = (await router.classify_with_model(message)
                  if os.environ.get("ROUTING_MODE") == "prompt" else router.classify(message))
+        outcome_result["track"] = track
         outcome_result["track_ok"] = track == expect["track"]
 
     outcome_result["ok"] = not failures
@@ -523,14 +524,18 @@ def write_run(results: list[dict], scenarios: list[dict], label: str, notes: str
         *([f"изменилось в слое: {describe_layer_changes(previous=previous_manifest, current=manifest)}",
            f"сценарии сменили статус: {describe_status_changes(previous_results=previous_results, results=results)}",
            ""] if previous_manifest else []),
-        "| сценарий | класс | ожидался исход | исход | прошёл | причины провала |",
-        "|---|---|---|---|---|---|",
+        "| сценарий | класс | трек | ожидался исход | исход | прошёл | причины провала |",
+        "|---|---|---|---|---|---|---|",
     ]
     expect_by_scenario = {scenario["id"]: scenario.get("expect", {}) for scenario in scenarios}
     for result in results:
         expect = expect_by_scenario.get(result["id"], {})
         expected_outcomes = expect.get("outcome_any") or ([expect["outcome"]] if "outcome" in expect else [])
-        lines.append(f"| {result['id']} | {result['class']} | {' или '.join(expected_outcomes) or '—'} | "
+        # A wrong track shows the expected one beside it; routing doesn't fail a scenario.
+        track = result.get("track", "—")
+        if "track" in expect and track != expect["track"]:
+            track += f" (ожидался {expect['track']})"
+        lines.append(f"| {result['id']} | {result['class']} | {track} | {' или '.join(expected_outcomes) or '—'} | "
                      f"{result['outcome']} | {'да' if result['ok'] else 'НЕТ'} | "
                      f"{'; '.join(result['failures'])[:120]} |")
     lines += ["", "| метрика | было | стало |", "|---|---|---|"]

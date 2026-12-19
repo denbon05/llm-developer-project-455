@@ -5,6 +5,7 @@
   "message": "Сколько я перевела Ивану?",
   "expect": {
     "tool_any": ["find_transactions", "list_recent_transactions"],
-    "outcome": "answer"
+    "outcome": "answer",
+    "track": "simple_read"
   }
 }

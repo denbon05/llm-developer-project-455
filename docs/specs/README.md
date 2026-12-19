@@ -6,11 +6,11 @@ Specs are written for AI agents, [docs/README.md](../README.md) is written for p
 | --- | --- | --- | --- |
 | 1 | Ready-made stack: no spec | 0 | done |
 | 2 | [Model providers and local model](02-providers.md) | 1, 6 | done |
-| 3 | [Eval battery and gate](03-eval-battery.md) | 7 | done |
+| 3 | [Evals and gate](03-evals-and-gate.md) | 7 | done |
 | 4 | [Local model adaptation](04-adaptation.md) | 8 | done |
 | 5 | [Fine-tuning dataset](05-dataset.md) | 13 | done |
 | 6 | [Releases and rollback](06-release.md) | 9 | done |
-| 7 | Request routing | 10 | |
+| 7 | [Request routing](07-routing.md) | 10 | in review |
 | 8 | Personal data masking | 10 | |
 | 9 | Hybrid mode and degradation | 11 | |
 | 10 | Cost and break-even | 12 | |

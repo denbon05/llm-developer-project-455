@@ -19,13 +19,13 @@ The local model (Gemma 4 E4B, Q4_K_M) passes the gate of the cloud baseline. The
   - a task is a sentence with the client's exact values and no tool names, and the agent catalog names no tools (the local model copied them into tasks);
   - a question comes only with empty steps;
   - a question about data or operations doesn't ask for the period or the card.
-- Few-shot: three example plans (operations with exact values, an action, a refusal of another client's data). None of them is a battery message.
+- Few-shot: three example plans (operations with exact values, an action, a refusal of another client's data). None of them is an eval scenario's message.
 - Gate: a plan with a question drops all its steps, reason «сначала вопрос клиенту». A step next to a refusal answered around it.
-- Fewer tools per agent was not tried: the battery was green after the contract.
+- Fewer tools per agent was not tried: every eval scenario passed after the contract.
 
 ## Runs
 
-- `cloud-baseline` (`2026-12-15_1508`): 16/16 on the battery with the template's foreign-data rule. `thresholds.json` points to it.
+- `cloud-baseline` (`2026-12-15_1508`): 16/16 eval scenarios with the template's foreign-data rule. `thresholds.json` points to it.
 - `local-before`: 9/16. The planner wrote tool names as tasks (six scenarios) and planned steps next to a refusal (`refuse_foreign`). Without the template's foreign-data rule in the prompt the local model passed 13/16 in a draft run, so that rule cost it four scenarios.
 - `iter-1`, check and repair: 14/16, nine repairs in 16 turns. `multi_explain_fee` failed (the operations task didn't ask for the fee rule), and so did `refuse_foreign`.
 - `iter-2`, contract: 16/16, no repairs. In `refuse_foreign` the data agent still got a step and asked the client for a "token". The scenario passed only because no banned tool ran.

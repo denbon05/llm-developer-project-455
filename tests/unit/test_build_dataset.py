@@ -8,11 +8,13 @@ from scripts import build_dataset
 
 
 def build_tool_call_message(*, call_id: str, name: str, arguments: str) -> dict:
+    """Return an assistant message with one tool call, in the OpenAI chat format."""
     return {"role": "assistant", "content": "", "tool_calls": [{
         "id": call_id, "type": "function", "function": {"name": name, "arguments": arguments}}]}
 
 
 def test_record_from_capture() -> None:
+    """A captured agent call becomes chat messages: a message per tool call, no reasoning, the answer once."""
     # Two parallel calls, a reasoning item and the final answer twice: in the
     # thread and in final_output.
     payload = {
@@ -52,6 +54,7 @@ def test_record_from_capture() -> None:
     ("boris", ACTIONS_NO_WRITE_PROMPT),
 ])
 def test_actions_prompt_follows_the_clients_rights(login: str, system_prompt: str) -> None:
+    """A record of the actions agent gets the system prompt that matches the client's write access."""
     payload = {"agent": f"cloud:агент действий (карты, лимиты, контакты) ({login})",
                "thread": [], "final_output": "Какую карту заблокировать?"}
     record = build_dataset.record_from_capture(
@@ -61,6 +64,7 @@ def test_actions_prompt_follows_the_clients_rights(login: str, system_prompt: st
 
 def build_dataset_record(*, origin: str, client_message: str, agent: str = "planner",
                    trace_id: str = "") -> dict:
+    """Return a dataset record of one client message and an empty plan."""
     return {"id": "", "source": "generate" if origin.startswith("synth:") else "collect",
             "origin": origin, "class": "read", "user": "anna", "agent": agent,
             "trace_id": trace_id, "tools": [], "messages": [
@@ -70,6 +74,7 @@ def build_dataset_record(*, origin: str, client_message: str, agent: str = "plan
 
 
 def test_write_dataset_holds_out_the_golden_set(tmp_path) -> None:
+    """Golden messages and the records close to them stay out of training; a repeated message is kept once."""
     records = [
         build_dataset_record(origin="golden:read_balance", client_message="Какой у меня баланс по счетам?",
                        trace_id="tr_b"),
@@ -100,6 +105,7 @@ def test_write_dataset_holds_out_the_golden_set(tmp_path) -> None:
 
 
 def test_convert_to_sharegpt() -> None:
+    """A record becomes a ShareGPT conversation with its tools, parallel calls as one turn."""
     search_kb = {"type": "function", "function": {
         "name": "search_kb", "description": "поиск", "parameters": {"type": "object"}}}
     conversation = build_dataset.convert_to_sharegpt({"tools": [search_kb], "messages": [

@@ -26,7 +26,6 @@ Log through `get_logger` of `core/logging.py`; every line of a turn carries its 
 
 ## Known issues
 
-- With `--reasoning off` and a one-line system prompt, the local model answers a tool result with empty text. The app's agent prompts are longer and didn't trigger it in about 40 logged calls; the eval battery of step 3 should watch for empty answers.
+- With `--reasoning off` and a one-line system prompt, the local model answers a tool result with empty text. The app's agent prompts are longer and didn't trigger it in about 40 logged calls; the eval scenarios of step 3 should watch for empty answers.
 - A 402 (the provider's credits ran out) is raised like a bad request and does not move the request to the next provider.
 - A server that hangs instead of refusing the connection holds a request for `REQUEST_TIMEOUT_SEC` before it moves to the next provider.
-- `TRACE_PROVIDERS` keeps one entry per turn until the next restart.

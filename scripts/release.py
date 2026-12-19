@@ -175,6 +175,8 @@ def main() -> None:
             raise SystemExit(1)
 
     data = json.loads(VERSIONS_FILE.read_text(encoding="utf-8"))
+    # POST-QA: record ROUTING_MODE and LLM_PROVIDER_ORDER, so that verify and
+    # rollback restore how turns are routed; now only --notes names them.
     release: dict = {
         "date": datetime.now().isoformat(timespec="seconds"),
         "git_rev": git_rev(),

@@ -20,6 +20,7 @@ from app.llm import run_agent
 from app.sessions import Session, pep_of
 from app.workers import build_workers
 from core.logging import get_logger
+from inference import route_turn_by_track
 
 logger = get_logger(__name__)
 
@@ -54,14 +55,6 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
     logger.info("turn_started", login=session.login)
     logger.debug("client_message", text=message)
 
-    # routing хода: трек приклеивает ход к провайдеру
-    try:
-        from inference import route_turn
-
-        route_turn(session.trace_id, message)
-    except Exception:  # noqa: BLE001, S110 — routing не обязан быть настроен
-        pass
-
     # 1) вход guardrail: небезопасная реплика не доходит до LLM
     verdict = await guardrail_client.check(message, mode="input")
     if not verdict.available:
@@ -79,6 +72,13 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
     card = cards.active(session)
     if card is not None and await _handle_card(session, card, message, emit):
         return
+
+    # Routed only now: an unsafe message never reaches a model, and «да» to a
+    # card needs no routing call. A broken router leaves the pool's order.
+    try:
+        await route_turn_by_track(session.trace_id, message)
+    except Exception as error:
+        logger.exception("routing_failed", error=repr(error))
 
     try:
         # 2) план → агенты → редактор: любое падение модели — деградация,

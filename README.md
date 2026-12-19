@@ -3,7 +3,7 @@
 [![hexlet-check](https://github.com/denbon05/llm-developer-project-455/actions/workflows/hexlet-check.yml/badge.svg)](https://github.com/denbon05/llm-developer-project-455/actions)
 [![ci](https://github.com/denbon05/llm-developer-project-455/actions/workflows/ci.yml/badge.svg)](https://github.com/denbon05/llm-developer-project-455/actions/workflows/ci.yml)
 
-A bank's support chat answers clients about their accounts, cards and operations, and prepares actions such as blocking a card for the client to confirm. It runs on a local model (Gemma 4 E4B on llama.cpp) with a cloud model (Gemini) as a fallback. An eval battery with a gate measures the model layer against the cloud baseline.
+A bank's support chat answers clients about their accounts, cards and operations, and prepares actions such as blocking a card for the client to confirm. It runs on a local model (Gemma 4 E4B on llama.cpp) with a cloud model (Gemini) as a fallback. Eval scenarios with a gate measure the model layer against the cloud baseline.
 
 Clients write in Russian, so the chat answers in Russian.
 
@@ -13,7 +13,7 @@ Clients write in Russian, so the chat answers in Russian.
 - `inference/`: the pool of model providers with failover, and guided JSON for the local model.
 - `actions/`: actions are prepared as confirmation cards; `pdp/` checks the client's rights, and `guardrail/` stops attacks before any model call.
 - `stand.py`: the bank's mock services and the web chat.
-- `evals/`: the scenario battery and the gate thresholds; every labelled run is kept in `runs/`.
+- `evals/`: the eval scenarios and the gate thresholds; every labelled run is kept in `runs/`.
 
 ## Requirements
 
@@ -73,7 +73,7 @@ make guardrail   # attack filter, :8300
 make lint typecheck
 uv run pytest tests/unit
 make smoke G=8       # one group of the step checks; make help lists them
-make gate            # the eval battery on the running stack, compared with evals/thresholds.json
+make gate            # every eval scenario on the running stack, compared with evals/thresholds.json
 make scenarios       # multi-turn dialogs on the running stack
 ```
 

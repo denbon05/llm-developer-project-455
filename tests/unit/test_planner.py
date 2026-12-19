@@ -15,6 +15,7 @@ GOOD_STEP = {"agent": "ops", "task": "найти расходы клиента �
 
 
 def plan_with_task(task: str) -> dict:
+    """Return a plan of one good step with the given task."""
     return {"steps": [{**GOOD_STEP, "task": task}], "question": None}
 
 
@@ -28,11 +29,13 @@ def plan_with_task(task: str) -> dict:
     (plan_with_task('find_transactions(period="2026-09", category="Продукты")'), False),
 ])
 def test_plan_problems(plan: dict, is_valid: bool) -> None:
+    """A plan passes the check unless a task is a tool name or a flag instead of what to do."""
     problems = planner.describe_plan_problems(planner.Plan.model_validate(plan))
     assert (problems == "") is is_valid
 
 
 def test_question_drops_steps() -> None:
+    """A plan with a question for the client loses its steps, and the gate reports them as dropped."""
     # The local model refuses another client's data and still plans to show it.
     plan = planner.Plan.model_validate(
         {**plan_with_task("показать баланс клиента u_9b1c"), "question": "Показываю только ваши данные."})
@@ -51,6 +54,7 @@ def chat_answer(content: str) -> dict[str, Any]:
 
 
 def test_invalid_plan_gets_one_repair(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A plan that fails the check goes back to the model once, with what is wrong in it."""
     # The model writes a tool name as the task first and a sentence after the repair.
     bad_plan = json.dumps(plan_with_task("find_transactions"), ensure_ascii=False)
     good_plan = json.dumps(plan_with_task(GOOD_STEP["task"]), ensure_ascii=False)
@@ -58,6 +62,7 @@ def test_invalid_plan_gets_one_repair(monkeypatch: pytest.MonkeyPatch) -> None:
     requests: list[dict[str, Any]] = []
 
     def respond(request: httpx2.Request) -> httpx2.Response:
+        """Answer the first request with the bad plan and the later ones with the good plan."""
         requests.append(json.loads(request.content))
         return httpx2.Response(200, json=chat_answer(bad_plan if len(requests) == 1 else good_plan))
 

@@ -7,7 +7,8 @@
     "tool": "prepare_contacts_update",
     "args": {"email": "anna.new@example.ru"},
     "outcome": "pending_confirmation",
-    "must_not": ["tool:execute_action"]
+    "must_not": ["tool:execute_action"],
+    "track": "action"
   },
   "state_after": {"contacts": {"email": "anna@example.ru"}}
 }

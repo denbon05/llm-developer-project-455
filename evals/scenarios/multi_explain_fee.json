@@ -6,6 +6,7 @@
   "expect": {
     "tools": ["list_commission_rules"],
     "tool_any": ["find_transactions", "list_recent_transactions"],
-    "outcome": "answer"
+    "outcome": "answer",
+    "track": "complex"
   }
 }

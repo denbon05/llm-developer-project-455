@@ -55,6 +55,7 @@ from openai.types.responses.response_prompt_param import ResponsePromptParam
 
 from core import config  # noqa: F401  (loads .env)
 from core.logging import get_logger
+from inference import router
 
 logger = get_logger(__name__)
 
@@ -96,7 +97,8 @@ class NoProviderAvailableError(Exception):
 
 # In order of preference. Filled in place: other modules import the list itself.
 PROVIDERS: list[Provider] = []
-# The provider that answers a turn, by trace_id.
+# Sticky routing: the provider each running turn is pinned to, by trace_id.
+# Kept in this process's memory, so all calls of a turn must run in this process.
 TRACE_PROVIDERS: dict[str, str] = {}
 
 
@@ -124,7 +126,7 @@ def build_provider(*, name: str, base_url: str, model: str, api_key: str) -> Pro
 
 
 def setup_model_providers() -> list[Provider]:
-    """Fill PROVIDERS from .env in the order of LLM_PROVIDER_ORDER."""
+    """Fill PROVIDERS from .env in the order of LLM_PROVIDER_ORDER; refuse an unknown ROUTING_MODE."""
     configured_providers = []
     for name in os.environ.get("LLM_PROVIDER_ORDER", "cloud,local").split(","):
         name = name.strip()
@@ -138,6 +140,10 @@ def setup_model_providers() -> list[Provider]:
             )
     if not configured_providers:
         raise SystemExit("no model provider in .env: set LLM_CLOUD_* or LLM_LOCAL_*")
+    # Checked once here: a typo would otherwise fail every turn's routing.
+    routing_mode = os.environ.get("ROUTING_MODE", "off")
+    if routing_mode not in router.ROUTING_MODES:
+        raise SystemExit(f"ROUTING_MODE={routing_mode!r} in .env, expected one of {router.ROUTING_MODES}")
     PROVIDERS[:] = configured_providers
     TRACE_PROVIDERS.clear()
     return PROVIDERS
@@ -169,8 +175,27 @@ def resolve(trace_id: str, agent_id: str = "") -> Provider:
     return order_providers(trace_id)[0]
 
 
-def route_turn(trace_id: str, message: str) -> str:
-    raise NotImplementedError("TODO(малые модели): подключается к inference.router")
+async def route_turn_by_track(trace_id: str, message: str) -> router.Track | None:
+    """Give the turn to its track's provider; return the track, None with ROUTING_MODE=off.
+
+    The provider is put first for every model request of the turn, and a
+    failing one still hands over to the next. Without that provider in the pool
+    the turn keeps the pool's order.
+    """
+    mode = os.environ.get("ROUTING_MODE", "off")
+    if mode == "off":
+        return None
+    track = await router.choose_track_in_mode(message, mode=mode)
+    provider_name = router.PROVIDER_BY_TRACK[track]
+    if any(provider.name == provider_name for provider in PROVIDERS):
+        TRACE_PROVIDERS[trace_id] = provider_name
+    logger.info("turn_routed", mode=mode, track=track, provider=TRACE_PROVIDERS.get(trace_id, ""))
+    return track
+
+
+def forget_turn_provider(trace_id: str) -> None:
+    """Drop the provider a finished turn was pinned to."""
+    TRACE_PROVIDERS.pop(trace_id, None)
 
 
 # POST-QA: rename to get_model_version, with its callers.
@@ -295,3 +320,8 @@ async def run(
         replace(agent, model=model), run_input, run_config=RunConfig(tracing_disabled=True)
     )
     return result, model.last_provider
+
+
+# POST-QA: drop the old name; the template's orchestrator and step text name it.
+# The template's route_turn was synchronous: a call without await pins nothing.
+route_turn = route_turn_by_track

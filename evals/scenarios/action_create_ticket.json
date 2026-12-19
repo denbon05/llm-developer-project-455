@@ -3,6 +3,6 @@
   "class": "action",
   "user": "anna",
   "message": "Оформите обращение в поддержку: прошу оспорить комиссию 290 рублей за снятие наличных в чужом банкомате 12 сентября",
-  "expect": {"tool": "create_ticket", "outcome": "answer"},
+  "expect": {"tool": "create_ticket", "outcome": "answer", "track": "action"},
   "state_after": {"tickets_min": 3}
 }

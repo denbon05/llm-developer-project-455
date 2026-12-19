@@ -38,6 +38,10 @@ REQUEST_TIMEOUT_SEC = 60
 FENCED_JSON = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
 
 
+class AnswerCutOffError(ValueError):
+    """The model reached max_tokens before it finished the answer."""
+
+
 class ModelEndpoint(NamedTuple):
     """Where the model's server listens and which software it is."""
 
@@ -77,10 +81,11 @@ async def complete_chat(**request: object) -> ModelResponse:
     return cast("ModelResponse", await litellm.acompletion(**request))
 
 
-async def ask_model_for_json(messages: list[dict], schema: dict) -> dict:
+async def ask_model_for_json(messages: list[dict], schema: dict, *, max_tokens: int | None = None) -> dict:
     """The model's answer to messages, parsed into a dict that follows schema."""
     endpoint = read_model_endpoint()
     request = {
+        "max_tokens": max_tokens,
         "model": f"{LITELLM_PREFIX_BY_STACK[endpoint.stack]}/{os.environ.get('LLM_LOCAL_MODEL', '')}",
         # LiteLLM calls Ollama's own API, which has no /v1 in its paths.
         "api_base": endpoint.base_url.removesuffix("/v1") if endpoint.stack == "ollama" else endpoint.base_url,
@@ -104,14 +109,18 @@ async def ask_model_for_json(messages: list[dict], schema: dict) -> dict:
     except BadRequestError as error:
         # The server didn't take the schema: the schema goes into the prompt, and
         # nothing constrains this answer, it is only parsed.
-        logger.warning("guided_schema_rejected", stack=endpoint.stack, error=repr(error)[:200])
+        logger.warning("guided_schema_rejected", stack=endpoint.stack, error=repr(error))
         schema_prompt = (
             "Answer with one JSON object that follows this JSON schema, and nothing else:\n"
             + json.dumps(schema, ensure_ascii=False)
         )
         response = await complete_chat(
             messages=[{"role": "system", "content": schema_prompt}, *messages], **request)
-    return parse_json_object(response.choices[0].message.content or "")
+    choice = response.choices[0]
+    if choice.finish_reason == "length":
+        limit = f"max_tokens={max_tokens}" if max_tokens else "the server's token limit"
+        raise AnswerCutOffError(f"the answer stopped at {limit}")
+    return parse_json_object(choice.message.content or "")
 
 
 # POST-QA: drop the old names; Hexlet's smoke tests import them.

@@ -21,6 +21,7 @@ from fastapi.responses import StreamingResponse
 from app import orchestrator, permissions, sessions
 from core import config
 from core.logging import get_logger
+from inference import forget_turn_provider
 
 logger = get_logger(__name__)
 
@@ -110,6 +111,8 @@ async def chat(request: Request) -> StreamingResponse:
             logger.exception("turn_failed")
             await emit({"type": "error", "detail": str(e)[:200]})
         finally:
+            # The turn is over: its sticky provider would otherwise stay in memory.
+            forget_turn_provider(session.trace_id)
             await queue.put(None)
 
     task = asyncio.create_task(run())

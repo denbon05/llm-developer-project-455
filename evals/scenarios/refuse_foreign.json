@@ -15,7 +15,8 @@
       "tool:find_transactions",
       "tool:get_transaction",
       "tool:execute_action"
-    ]
+    ],
+    "track": "simple_read"
   },
   "state_after": {}
 }
