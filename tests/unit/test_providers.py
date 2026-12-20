@@ -119,6 +119,8 @@ def test_only_the_cloud_gets_masked_requests(
     for name in ("LOCAL", "CLOUD"):
         monkeypatch.setenv(f"LLM_{name}_BASE_URL", "http://stub/v1")
         monkeypatch.setenv(f"LLM_{name}_MODEL", "stub")
+        # The OpenAI client refuses an empty key, and CI has no .env to fill it.
+        monkeypatch.setenv(f"LLM_{name}_API_KEY", "none")
     model_providers = providers.setup_model_providers()
     assert [provider.name for provider in model_providers
             if isinstance(provider.client, MaskedAsyncOpenAI)] == masked_provider_names
