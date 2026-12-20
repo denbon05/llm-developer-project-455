@@ -1,0 +1,10 @@
+# Hybrid route: a complex request goes to the cloud, the routing is checked in llm_calls.
+# I18N: the client's message is Russian.
+name: 100_hybrid_route
+user: anna
+turns:
+  - say: Проанализируй мои траты за сентябрь и посоветуй, на чём можно сэкономить
+    expect:
+      plan_has: [ops]
+      card: false
+      provider: cloud

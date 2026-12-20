@@ -8,7 +8,7 @@ import pytest
 from agents import Agent
 from openai import APIStatusError, AsyncOpenAI
 
-from inference import providers
+from inference import providers, router
 from inference.anonymizer import MaskedAsyncOpenAI
 
 ANSWER = {
@@ -97,15 +97,43 @@ def test_turn_stays_on_the_provider_that_answered(
     assert get_answering_provider("second turn") == "local"
 
 
-@pytest.mark.parametrize(("routing_mode", "provider_name"), [("rule", "cloud"), ("off", "local")])
+# I18N: the message is Russian, like the routing rules; its track is complex.
+COMPLEX_MESSAGE = "Сравни мои карты и посоветуй, какой платить"
+
+
+@pytest.mark.parametrize(("routing_mode", "live_provider_names", "provider_name"), [
+    ("rule", ["local", "cloud"], "cloud"),
+    ("off", ["local", "cloud"], "local"),
+    # The cloud is down: the complex turn starts on the local model.
+    ("rule", ["local"], "local"),
+])
 def test_turn_goes_to_its_track_provider(
-    monkeypatch: pytest.MonkeyPatch, routing_mode: str, provider_name: str
+    monkeypatch: pytest.MonkeyPatch, routing_mode: str, live_provider_names: list[str], provider_name: str
 ) -> None:
-    """A routed turn goes to its track's provider first; with routing off, to the pool's first."""
+    """A routed turn goes to its track's provider, or to a live one when that is down; unrouted, to the first in PROVIDERS."""
     monkeypatch.setenv("ROUTING_MODE", routing_mode)
-    # I18N: the message is Russian, like the routing rules; its track is complex.
-    asyncio.run(providers.route_turn_by_track("turn", "Сравни мои карты и посоветуй, какой платить"))
+    asyncio.run(providers.route_turn_by_track("turn", COMPLEX_MESSAGE, live_provider_names=live_provider_names))
     assert get_answering_provider("turn") == provider_name
+
+
+@pytest.mark.parametrize(("live_provider_names", "track"), [
+    (["local", "cloud"], router.Track.SIMPLE_READ),
+    (["cloud"], router.Track.COMPLEX),
+])
+def test_rules_route_without_the_local_server(
+    monkeypatch: pytest.MonkeyPatch, live_provider_names: list[str], track: router.Track
+) -> None:
+    """ROUTING_MODE=prompt asks the local model for the track only while its server answers."""
+    async def answer_simple_read(messages: list[dict], schema: dict, *, max_tokens: int | None = None) -> dict:
+        """Answer as a routing model that takes every message for a lookup."""
+        return {"track": "simple_read"}
+
+    monkeypatch.setattr(router, "ask_model_for_json", answer_simple_read)
+    monkeypatch.setenv("ROUTING_MODE", "prompt")
+    routed_track = asyncio.run(
+        providers.route_turn_by_track("turn", COMPLEX_MESSAGE, live_provider_names=live_provider_names)
+    )
+    assert routed_track == track
 
 
 @pytest.mark.parametrize(("anonymize_cloud", "masked_provider_names"), [("1", ["cloud"]), ("0", [])])

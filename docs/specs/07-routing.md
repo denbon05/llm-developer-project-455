@@ -58,7 +58,7 @@ Eval scenarios, 19 of them, 5 with `expect.track` `complex`, local model v0.2, 2
 
 - The eval scenarios check tools and outcome, not how good an answer is: «the local model passes complex scenarios» means it calls the right tools and answers.
 - The turn's id comes from `session.trace_id`, as in the template's events: two turns at once in one session would share it, and the first to end would drop the other's pin. The web chat blocks input while a turn runs.
-- `prompt` asks the local model even when it cools down after a failure or isn't in `LLM_PROVIDER_ORDER`: a hung local server adds `MODEL_TIMEOUT_SEC` to every turn. Hybrid mode and degradation will use the rules then.
+- Since step 9 `prompt` asks the local model only while its server answers the degradation probe and is in `LLM_PROVIDER_ORDER`, otherwise the rules choose (`docs/specs/09-hybrid.md`). A server that answers the probe but cools down in the pool is still asked.
 - The track comes from the current message alone: «а по второй?» after a request about card 4417 has no rule and goes `simple_read`.
 - `versions.json` doesn't record `ROUTING_MODE`; a release names it only in `--notes`, so verify and rollback can't restore it (`# POST-QA:` in `scripts/release.py`).
 - The runner reads `ROUTING_MODE` from its own shell, the app from its panes: when they differ, `routing_accuracy` describes routing that didn't happen.

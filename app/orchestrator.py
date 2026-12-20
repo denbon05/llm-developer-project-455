@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 from collections.abc import Awaitable, Callable
@@ -20,7 +21,7 @@ from app.llm import run_agent
 from app.sessions import Session, pep_of
 from app.workers import build_workers
 from core.logging import get_logger
-from inference import route_turn_by_track
+from inference import PROVIDERS, degrade, route_turn_by_track
 
 logger = get_logger(__name__)
 
@@ -73,13 +74,25 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
     if card is not None and await _handle_card(session, card, message, emit):
         return
 
+    # Probed only now: «да» to a card needs no model. The probe blocks, so it
+    # runs in a thread while the other sessions' turns go on.
+    degradation = await asyncio.to_thread(degrade.find_degradation_mode, PROVIDERS)
+    if degradation["mode"] == degrade.Mode.NONE:
+        await _degrade_turn(session, message, emit, "no model provider answers the probe")
+        return
+
     # Routed only now: an unsafe message never reaches a model, and «да» to a
-    # card needs no routing call. A broken router leaves the pool's order.
+    # card needs no routing call. A broken router leaves the order of PROVIDERS.
+    track = None
     try:
-        await route_turn_by_track(session.trace_id, message)
+        track = await route_turn_by_track(
+            session.trace_id, message, live_provider_names=degradation["live_provider_names"]
+        )
     except Exception as error:
         logger.exception("routing_failed", error=repr(error))
+    notice = degrade.build_client_notice(degradation["mode"], track or "")
 
+    card_before = cards.active(session)
     try:
         # 2) план → агенты → редактор: любое падение модели — деградация,
         # не ошибка хода (исчерпан пул провайдеров и т.п.)
@@ -90,7 +103,6 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
             return
 
         runs = []
-        card_before = cards.active(session)
         if plan.steps:
             workers = build_workers(session, agent_ids=tuple(dict.fromkeys(s.agent for s in plan.steps)))
             for step in plan.steps:
@@ -105,6 +117,12 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
         reply_text, sources = editor_run["report"], _sources_of(runs)
     except Exception as e:  # пул провайдеров исчерпан: деградация, не ошибка
         logger.exception("turn_degraded")
+        # The turn's card is shown only after the editor: a later «да» must not
+        # carry out an action the client never saw.
+        unseen_card = cards.active(session)
+        if unseen_card is not None and (card_before is None or unseen_card.pending_id != card_before.pending_id):
+            cards.settle(session, unseen_card, "denied")
+            logger.info("unseen_card_denied", pending_id=unseen_card.pending_id)
         await _degrade_turn(session, message, emit, repr(e)[:160])
         return
 
@@ -133,7 +151,7 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
         await emit({"type": "card", "pending_id": fresh.pending_id, "card": fresh.public_view(ttl_sec=120)})
     await emit({
         "type": "reply",
-        "text": reply_text,
+        "text": f"{notice}\n\n{reply_text}" if notice else reply_text,
         "sources": sources,
     })
 
@@ -145,16 +163,13 @@ async def _degrade_turn(session: Session, message: str, emit: Emit, error: str) 
     записывает причину, клиент получает честный текст. SSE события
     `error` здесь нет — это режим работы, а не поломка чата.
     """
-    from inference.degrade import NONE_NOTICE  # pyright: ignore[reportAttributeAccessIssue] — TODO(гибрид)
-    from inference.providers import PROVIDERS
+    from inference.degrade import NONE_NOTICE
 
     mode_info = "none"
     try:
-        from inference import degrade
-
         mode_info = degrade.check(PROVIDERS)["mode"]
-    except Exception:  # noqa: BLE001, S110 — без degrade-модуля считаем worst case
-        pass
+    except Exception as check_error:  # noqa: BLE001 — a failed check counts as the worst case
+        logger.warning("degradation_mode_failed", error=repr(check_error))
     audit.append(session.user.sub, "degrade", "escalated",
                  trace_id=session.trace_id, session_id=session.session_id,
                  detail=f"mode={mode_info}; {error}")

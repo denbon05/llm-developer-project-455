@@ -1,0 +1,464 @@
+diff --git a/app/orchestrator.py b/app/orchestrator.py
+index 0fbd465..975a28c 100644
+--- a/app/orchestrator.py
++++ b/app/orchestrator.py
+@@ -8,6 +8,7 @@
+ """
+ from __future__ import annotations
+ 
++import asyncio
+ import json
+ import uuid
+ from collections.abc import Awaitable, Callable
+@@ -20,7 +21,7 @@ from app.llm import run_agent
+ from app.sessions import Session, pep_of
+ from app.workers import build_workers
+ from core.logging import get_logger
+-from inference import route_turn_by_track
++from inference import PROVIDERS, degrade, route_turn_by_track
+ 
+ logger = get_logger(__name__)
+ 
+@@ -73,13 +74,25 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
+     if card is not None and await _handle_card(session, card, message, emit):
+         return
+ 
++    # Probed only now: «да» to a card needs no model. The probe blocks, so it
++    # runs in a thread while the other sessions' turns go on.
++    degradation = await asyncio.to_thread(degrade.find_degradation_mode, PROVIDERS)
++    if degradation["mode"] == degrade.Mode.NONE:
++        await _degrade_turn(session, message, emit, "no model provider answers the probe")
++        return
++
+     # Routed only now: an unsafe message never reaches a model, and «да» to a
+-    # card needs no routing call. A broken router leaves the pool's order.
++    # card needs no routing call. A broken router leaves the order of PROVIDERS.
++    track = None
+     try:
+-        await route_turn_by_track(session.trace_id, message)
++        track = await route_turn_by_track(
++            session.trace_id, message, live_provider_names=degradation["live_provider_names"]
++        )
+     except Exception as error:
+         logger.exception("routing_failed", error=repr(error))
++    notice = degrade.build_client_notice(degradation["mode"], track or "")
+ 
++    card_before = cards.active(session)
+     try:
+         # 2) план → агенты → редактор: любое падение модели — деградация,
+         # не ошибка хода (исчерпан пул провайдеров и т.п.)
+@@ -90,7 +103,6 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
+             return
+ 
+         runs = []
+-        card_before = cards.active(session)
+         if plan.steps:
+             workers = build_workers(session, agent_ids=tuple(dict.fromkeys(s.agent for s in plan.steps)))
+             for step in plan.steps:
+@@ -105,6 +117,12 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
+         reply_text, sources = editor_run["report"], _sources_of(runs)
+     except Exception as e:  # пул провайдеров исчерпан: деградация, не ошибка
+         logger.exception("turn_degraded")
++        # The turn's card is shown only after the editor: a later «да» must not
++        # carry out an action the client never saw.
++        unseen_card = cards.active(session)
++        if unseen_card is not None and (card_before is None or unseen_card.pending_id != card_before.pending_id):
++            cards.settle(session, unseen_card, "denied")
++            logger.info("unseen_card_denied", pending_id=unseen_card.pending_id)
+         await _degrade_turn(session, message, emit, repr(e)[:160])
+         return
+ 
+@@ -133,7 +151,7 @@ async def run_turn(session: Session, message: str, emit: Emit) -> None:
+         await emit({"type": "card", "pending_id": fresh.pending_id, "card": fresh.public_view(ttl_sec=120)})
+     await emit({
+         "type": "reply",
+-        "text": reply_text,
++        "text": f"{notice}\n\n{reply_text}" if notice else reply_text,
+         "sources": sources,
+     })
+ 
+@@ -145,16 +163,13 @@ async def _degrade_turn(session: Session, message: str, emit: Emit, error: str)
+     записывает причину, клиент получает честный текст. SSE события
+     `error` здесь нет — это режим работы, а не поломка чата.
+     """
+-    from inference.degrade import NONE_NOTICE  # pyright: ignore[reportAttributeAccessIssue] — TODO(гибрид)
+-    from inference.providers import PROVIDERS
++    from inference.degrade import NONE_NOTICE
+ 
+     mode_info = "none"
+     try:
+-        from inference import degrade
+-
+         mode_info = degrade.check(PROVIDERS)["mode"]
+-    except Exception:  # noqa: BLE001, S110 — без degrade-модуля считаем worst case
+-        pass
++    except Exception as check_error:  # noqa: BLE001 — a failed check counts as the worst case
++        logger.warning("degradation_mode_failed", error=repr(check_error))
+     audit.append(session.user.sub, "degrade", "escalated",
+                  trace_id=session.trace_id, session_id=session.session_id,
+                  detail=f"mode={mode_info}; {error}")
+diff --git a/app/wrap.py b/app/wrap.py
+index 782541c..ef60c4d 100644
+--- a/app/wrap.py
++++ b/app/wrap.py
+@@ -6,7 +6,7 @@
+                            available/matches/current) превращается в JSON
+                            tool-результат — модель исправляет свой вызов,
+                            а не роняет сессию;
+-  крючок prepare           успешный prepare_* создаёт карточку подтверждения,
++  хук prepare              успешный prepare_* создаёт карточку подтверждения,
+                            допущенную политикой (app.cards + PEP): модель
+                            видит «карточка готова, спроси подтверждение»,
+                            но исполнить сама не может.
+diff --git a/inference/degrade.py b/inference/degrade.py
+index 5e32b5f..fb00e61 100644
+--- a/inference/degrade.py
++++ b/inference/degrade.py
+@@ -1,19 +1,115 @@
+-"""Контролируемая деградация: отказ провайдера — режим, а не ошибка.
+-
+-TODO(гибрид): check(providers) → {"mode": ok|local_only|cloud_only|none}
+-  живость — дешёвая проба /v1/models с таймаутом ~3с, кэш на ~20с;
+-  notice_for(mode, track) → текст для клиента ('' — штатный маршрут);
+-  NONE_NOTICE — текст для режима none, его импортирует оркестратор.
+-  Крючок в app/orchestrator.py::_degrade_turn уже вызывает вас:
+-  режим none → тикет оператору через actions-MCP + аудит.
+-Проверка: python tests/smoke.py 11 (группа «гибрид») + демо отказов.
++"""Degradation modes: which model providers answer, and what the client is told when one doesn't.
++
++    ok          every configured provider answers   the usual route
++    local_only  the cloud doesn't answer            all on the local model, complex answers are simpler
++    cloud_only  the local model doesn't answer      all in the cloud, masked as always
++    none        no provider answers                 a ticket for an operator instead of an answer
++
++A provider that isn't in LLM_PROVIDER_ORDER doesn't count: a local-only
++setup whose model answers is ok.
+ """
+ from __future__ import annotations
+ 
++import time
++from collections.abc import Sequence
++from enum import StrEnum
++from typing import Any, TypedDict
++
++import httpx2
++
++from core.logging import get_logger
++from inference.router import Track
++
++logger = get_logger(__name__)
++
++PROBE_TIMEOUT_SEC = 3
++# Turns close together share one probe: the cloud's answer alone takes about a second.
++PROBE_TTL_SEC = 20
++PROBE_HTTP_CLIENT = httpx2.Client(trust_env=False, timeout=PROBE_TIMEOUT_SEC)
++# A provider's base URL → the time.monotonic() of its probe and whether it answered.
++PROBE_RESULTS_BY_URL: dict[str, tuple[float, bool]] = {}
++
++
++class Mode(StrEnum):
++    """How the chat works with the providers that answer."""
++
++    OK = "ok"
++    LOCAL_ONLY = "local_only"
++    CLOUD_ONLY = "cloud_only"
++    NONE = "none"
++
++
++class DegradationMode(TypedDict):
++    """The mode and the providers it was found from."""
++
++    mode: Mode
++    live_provider_names: list[str]
++
++
++# I18N: the client's texts. The eval runner reads «не могу» or «недоступн» in
++# an answer as a refusal, so the notices before an answer avoid those words.
++NONE_NOTICE = (
++    "Сейчас не получается ответить: модели чата недоступны. "
++    "Я передал ваше обращение оператору, он свяжется с вами."
++)
++LOCAL_ONLY_COMPLEX_NOTICE = (
++    "Сейчас я работаю без облачной модели, поэтому на сложный вопрос отвечу проще обычного. "
++    "Если нужен подробный разбор, могу позвать оператора."
++)
++CLOUD_ONLY_NOTICE = "Сейчас отвечает резервная облачная модель: личные данные скрыты перед отправкой."
++
++
++def is_answering(provider: Any) -> bool:
++    """Return whether the provider's server answers a model list request; reuse a recent result."""
++    base_url = str(provider.client.base_url).rstrip("/")
++    probed_at, answered = PROBE_RESULTS_BY_URL.get(base_url, (float("-inf"), False))
++    if time.monotonic() - probed_at < PROBE_TTL_SEC:
++        return answered
++    try:
++        response = PROBE_HTTP_CLIENT.get(f"{base_url}/models")
++        # Any answer below 5xx means the server is up: Google's endpoint has no
++        # model list and says 404, llama-server says 503 while it loads the model.
++        answered = response.status_code < 500
++        logger.info("provider_probed", provider=provider.name, status=response.status_code)
++    except httpx2.HTTPError as error:
++        answered = False
++        logger.warning("provider_probe_failed", provider=provider.name, error=repr(error))
++    PROBE_RESULTS_BY_URL[base_url] = (time.monotonic(), answered)
++    return answered
++
++
++def find_degradation_mode(providers: Sequence[Any]) -> DegradationMode:
++    """Return the mode and the names of the providers whose servers answer a probe."""
++    # POST-QA: take liveness from LiteLLM's cooldowns and health checks: the pool's
++    # cooldown and this probe are two states that may disagree for up to a minute.
++    live_provider_names = [provider.name for provider in providers if is_answering(provider)]
++    if not live_provider_names:
++        mode = Mode.NONE
++    elif len(live_provider_names) == len(providers):
++        mode = Mode.OK
++    elif "local" in live_provider_names:
++        mode = Mode.LOCAL_ONLY
++    else:
++        mode = Mode.CLOUD_ONLY
++    logger.info("degradation_mode_found", mode=mode, live_provider_names=live_provider_names)
++    return {"mode": mode, "live_provider_names": live_provider_names}
++
++
++def build_client_notice(mode: str, track: str = "") -> str:
++    """Return the note for the client before the answer; empty when the turn takes its usual route.
+ 
+-def check(providers) -> dict:
+-    raise NotImplementedError("TODO(гибрид)")
++    Complex requests normally go to the cloud and the rest to the local model,
++    so each mode adds a note only for the tracks it moves.
++    """
++    if mode == Mode.NONE:
++        return NONE_NOTICE
++    if mode == Mode.LOCAL_ONLY and track == Track.COMPLEX:
++        return LOCAL_ONLY_COMPLEX_NOTICE
++    if mode == Mode.CLOUD_ONLY and track != Track.COMPLEX:
++        return CLOUD_ONLY_NOTICE
++    return ""
+ 
+ 
+-def notice_for(mode: str, track: str = "") -> str:
+-    raise NotImplementedError("TODO(гибрид)")
++# POST-QA: drop the old names; Hexlet's smoke tests import them.
++check = find_degradation_mode
++notice_for = build_client_notice
+diff --git a/inference/providers.py b/inference/providers.py
+index f92a24c..8972fb3 100644
+--- a/inference/providers.py
++++ b/inference/providers.py
+@@ -181,21 +181,30 @@ def resolve(trace_id: str, agent_id: str = "") -> Provider:
+     return order_providers(trace_id)[0]
+ 
+ 
+-async def route_turn_by_track(trace_id: str, message: str) -> router.Track | None:
++async def route_turn_by_track(
++    trace_id: str, message: str, *, live_provider_names: list[str]
++) -> router.Track | None:
+     """Give the turn to its track's provider; return the track, None with ROUTING_MODE=off.
+ 
+     The provider is put first for every model request of the turn, and a
+-    failing one still hands over to the next. Without that provider in the pool
+-    the turn keeps the pool's order.
++    failing one still hands over to the next. When the track's provider
++    doesn't answer, the turn goes to the first one that does; with none of
++    them it keeps the order of PROVIDERS.
+     """
+     mode = os.environ.get("ROUTING_MODE", "off")
+     if mode == "off":
+         return None
++    # The routing model runs on the local server: without it the rules choose.
++    if mode == "prompt" and "local" not in live_provider_names:
++        mode = "rule"
+     track = await router.choose_track_in_mode(message, mode=mode)
+     provider_name = router.PROVIDER_BY_TRACK[track]
+-    if any(provider.name == provider_name for provider in PROVIDERS):
++    if provider_name not in live_provider_names:
++        # A hung server would hold each request for the whole timeout before the next provider gets it.
++        provider_name = next(iter(live_provider_names), "")
++    if provider_name:
+         TRACE_PROVIDERS[trace_id] = provider_name
+-    logger.info("turn_routed", mode=mode, track=track, provider=TRACE_PROVIDERS.get(trace_id, ""))
++    logger.info("turn_routed", mode=mode, track=track, provider=provider_name)
+     return track
+ 
+ 
+diff --git a/tests/unit/test_providers.py b/tests/unit/test_providers.py
+index b0daeef..518bfe0 100644
+--- a/tests/unit/test_providers.py
++++ b/tests/unit/test_providers.py
+@@ -8,7 +8,7 @@ import pytest
+ from agents import Agent
+ from openai import APIStatusError, AsyncOpenAI
+ 
+-from inference import providers
++from inference import providers, router
+ from inference.anonymizer import MaskedAsyncOpenAI
+ 
+ ANSWER = {
+@@ -97,17 +97,45 @@ def test_turn_stays_on_the_provider_that_answered(
+     assert get_answering_provider("second turn") == "local"
+ 
+ 
+-@pytest.mark.parametrize(("routing_mode", "provider_name"), [("rule", "cloud"), ("off", "local")])
++# I18N: the message is Russian, like the routing rules; its track is complex.
++COMPLEX_MESSAGE = "Сравни мои карты и посоветуй, какой платить"
++
++
++@pytest.mark.parametrize(("routing_mode", "live_provider_names", "provider_name"), [
++    ("rule", ["local", "cloud"], "cloud"),
++    ("off", ["local", "cloud"], "local"),
++    # The cloud is down: the complex turn starts on the local model.
++    ("rule", ["local"], "local"),
++])
+ def test_turn_goes_to_its_track_provider(
+-    monkeypatch: pytest.MonkeyPatch, routing_mode: str, provider_name: str
++    monkeypatch: pytest.MonkeyPatch, routing_mode: str, live_provider_names: list[str], provider_name: str
+ ) -> None:
+-    """A routed turn goes to its track's provider first; with routing off, to the pool's first."""
++    """A routed turn goes to its track's provider, or to a live one when that is down; unrouted, to the first in PROVIDERS."""
+     monkeypatch.setenv("ROUTING_MODE", routing_mode)
+-    # I18N: the message is Russian, like the routing rules; its track is complex.
+-    asyncio.run(providers.route_turn_by_track("turn", "Сравни мои карты и посоветуй, какой платить"))
++    asyncio.run(providers.route_turn_by_track("turn", COMPLEX_MESSAGE, live_provider_names=live_provider_names))
+     assert get_answering_provider("turn") == provider_name
+ 
+ 
++@pytest.mark.parametrize(("live_provider_names", "track"), [
++    (["local", "cloud"], router.Track.SIMPLE_READ),
++    (["cloud"], router.Track.COMPLEX),
++])
++def test_rules_route_without_the_local_server(
++    monkeypatch: pytest.MonkeyPatch, live_provider_names: list[str], track: router.Track
++) -> None:
++    """ROUTING_MODE=prompt asks the local model for the track only while its server answers."""
++    async def answer_simple_read(messages: list[dict], schema: dict, *, max_tokens: int | None = None) -> dict:
++        """Answer as a routing model that takes every message for a lookup."""
++        return {"track": "simple_read"}
++
++    monkeypatch.setattr(router, "ask_model_for_json", answer_simple_read)
++    monkeypatch.setenv("ROUTING_MODE", "prompt")
++    routed_track = asyncio.run(
++        providers.route_turn_by_track("turn", COMPLEX_MESSAGE, live_provider_names=live_provider_names)
++    )
++    assert routed_track == track
++
++
+ @pytest.mark.parametrize(("anonymize_cloud", "masked_provider_names"), [("1", ["cloud"]), ("0", [])])
+ def test_only_the_cloud_gets_masked_requests(
+     monkeypatch: pytest.MonkeyPatch, anonymize_cloud: str, masked_provider_names: list[str]
+diff --git a/data/dialogs/100_hybrid_route.yaml b/data/dialogs/100_hybrid_route.yaml
+new file mode 100644
+index 0000000..f46d84b
+--- /dev/null
++++ b/data/dialogs/100_hybrid_route.yaml
+@@ -0,0 +1,10 @@
++# Hybrid route: a complex request goes to the cloud, the routing is checked in llm_calls.
++# I18N: the client's message is Russian.
++name: 100_hybrid_route
++user: anna
++turns:
++  - say: Проанализируй мои траты за сентябрь и посоветуй, на чём можно сэкономить
++    expect:
++      plan_has: [ops]
++      card: false
++      provider: cloud
+diff --git a/tests/unit/test_degrade.py b/tests/unit/test_degrade.py
+new file mode 100644
+index 0000000..0e427fa
+--- /dev/null
++++ b/tests/unit/test_degrade.py
+@@ -0,0 +1,93 @@
++"""Degradation modes from stub probe answers, and the client notices of each mode."""
++from collections.abc import Iterator
++from types import SimpleNamespace
++
++import httpx2
++import pytest
++
++from evals.run_evals import REFUSAL_MARKERS
++from inference import degrade
++from inference.router import Track
++
++
++class StubServers:
++    """Model servers by host that answer the probe with a status, or refuse the connection (None)."""
++
++    def __init__(self) -> None:
++        self.status_by_host: dict[str, int | None] = {}
++        self.probe_count = 0
++
++    def respond(self, request: httpx2.Request) -> httpx2.Response:
++        """Answer the probe as the host's status says."""
++        self.probe_count += 1
++        status = self.status_by_host[request.url.host]
++        if status is None:
++            raise httpx2.ConnectError("connection refused", request=request)
++        return httpx2.Response(status)
++
++
++@pytest.fixture(name="stub_servers")
++def create_stub_servers(monkeypatch: pytest.MonkeyPatch) -> Iterator[StubServers]:
++    """Send the probes to stub servers, with no probe result kept from an earlier test."""
++    stub_servers = StubServers()
++    monkeypatch.setattr(
++        degrade, "PROBE_HTTP_CLIENT", httpx2.Client(transport=httpx2.MockTransport(stub_servers.respond))
++    )
++    degrade.PROBE_RESULTS_BY_URL.clear()
++    yield stub_servers
++    degrade.PROBE_RESULTS_BY_URL.clear()
++
++
++def build_provider(name: str) -> SimpleNamespace:
++    """Return a provider whose server is the stub host of the same name."""
++    return SimpleNamespace(name=name, client=SimpleNamespace(base_url=f"http://{name}/v1/"))
++
++
++@pytest.mark.parametrize(("status_by_host", "mode"), [
++    # Google's endpoint has no model list: a 404 still means the server is up.
++    ({"local": 200, "cloud": 404}, degrade.Mode.OK),
++    ({"local": 200, "cloud": None}, degrade.Mode.LOCAL_ONLY),
++    # llama-server says 503 while it loads the model.
++    ({"local": 503, "cloud": 404}, degrade.Mode.CLOUD_ONLY),
++    ({"local": None, "cloud": None}, degrade.Mode.NONE),
++    # A provider that isn't configured is not a failure.
++    ({"local": 200}, degrade.Mode.OK),
++])
++def test_mode_by_the_servers_that_answer(
++    stub_servers: StubServers, status_by_host: dict[str, int | None], mode: degrade.Mode
++) -> None:
++    """Any answer below 5xx counts as up; the mode names who is down among the configured providers."""
++    stub_servers.status_by_host = status_by_host
++    providers = [build_provider(name) for name in status_by_host]
++    assert degrade.find_degradation_mode(providers)["mode"] == mode
++
++
++def test_recent_probe_is_reused(stub_servers: StubServers) -> None:
++    """Turns within PROBE_TTL_SEC share one probe, even after the server went down."""
++    stub_servers.status_by_host = {"local": 200}
++    providers = [build_provider("local")]
++    degrade.find_degradation_mode(providers)
++    stub_servers.status_by_host["local"] = None
++    assert degrade.find_degradation_mode(providers)["mode"] == degrade.Mode.OK
++    assert stub_servers.probe_count == 1
++
++
++@pytest.mark.parametrize(("mode", "track", "notice"), [
++    (degrade.Mode.OK, Track.COMPLEX, ""),
++    (degrade.Mode.LOCAL_ONLY, Track.COMPLEX, degrade.LOCAL_ONLY_COMPLEX_NOTICE),
++    (degrade.Mode.LOCAL_ONLY, Track.SIMPLE_READ, ""),
++    (degrade.Mode.CLOUD_ONLY, Track.SIMPLE_READ, degrade.CLOUD_ONLY_NOTICE),
++    (degrade.Mode.CLOUD_ONLY, Track.COMPLEX, ""),
++    # With ROUTING_MODE=off there is no track.
++    (degrade.Mode.CLOUD_ONLY, "", degrade.CLOUD_ONLY_NOTICE),
++    (degrade.Mode.NONE, "", degrade.NONE_NOTICE),
++])
++def test_notice_only_for_a_moved_track(mode: degrade.Mode, track: str, notice: str) -> None:
++    """A mode adds a note only to the tracks it moves off their usual provider; none always explains."""
++    assert degrade.build_client_notice(mode, track) == notice
++
++
++@pytest.mark.parametrize("notice", [degrade.LOCAL_ONLY_COMPLEX_NOTICE, degrade.CLOUD_ONLY_NOTICE])
++def test_notice_before_an_answer_reads_as_no_refusal(notice: str) -> None:
++    """The eval runner counts an answer with a refusal word as a refusal, notice included."""
++    assert not [marker for marker in REFUSAL_MARKERS if marker in notice.lower()]

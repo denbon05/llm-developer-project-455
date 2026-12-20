@@ -181,21 +181,30 @@ def resolve(trace_id: str, agent_id: str = "") -> Provider:
     return order_providers(trace_id)[0]
 
 
-async def route_turn_by_track(trace_id: str, message: str) -> router.Track | None:
+async def route_turn_by_track(
+    trace_id: str, message: str, *, live_provider_names: list[str]
+) -> router.Track | None:
     """Give the turn to its track's provider; return the track, None with ROUTING_MODE=off.
 
     The provider is put first for every model request of the turn, and a
-    failing one still hands over to the next. Without that provider in the pool
-    the turn keeps the pool's order.
+    failing one still hands over to the next. When the track's provider
+    doesn't answer, the turn goes to the first one that does; with none of
+    them it keeps the order of PROVIDERS.
     """
     mode = os.environ.get("ROUTING_MODE", "off")
     if mode == "off":
         return None
+    # The routing model runs on the local server: without it the rules choose.
+    if mode == "prompt" and "local" not in live_provider_names:
+        mode = "rule"
     track = await router.choose_track_in_mode(message, mode=mode)
     provider_name = router.PROVIDER_BY_TRACK[track]
-    if any(provider.name == provider_name for provider in PROVIDERS):
+    if provider_name not in live_provider_names:
+        # A hung server would hold each request for the whole timeout before the next provider gets it.
+        provider_name = next(iter(live_provider_names), "")
+    if provider_name:
         TRACE_PROVIDERS[trace_id] = provider_name
-    logger.info("turn_routed", mode=mode, track=track, provider=TRACE_PROVIDERS.get(trace_id, ""))
+    logger.info("turn_routed", mode=mode, track=track, provider=provider_name)
     return track
 
 
