@@ -13,5 +13,5 @@ Specs are written for AI agents, [docs/README.md](../README.md) is written for p
 | 7 | [Request routing](07-routing.md) | 10 | done |
 | 8 | [Personal data masking](08-masking.md) | 10 | done |
 | 9 | [Hybrid mode and degradation](09-hybrid.md) | 11 | done |
-| 10 | Cost and break-even | 12 | |
+| 10 | [Cost and break-even](10-economics.md) | 12 | done |
 | 11 | Acceptance | all | |
