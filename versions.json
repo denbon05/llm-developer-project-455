@@ -1,12 +1,12 @@
 {
-  "current": "v0.5",
+  "current": "v0.6",
   "models": {
     "gemma-4-e4b-it-q4_k_m": {
       "file": "gemma-4-E4B-it-Q4_K_M.gguf",
       "sha256": "0ffb122c8b6921f13cbc34186e052524d0b5803b17f4867b7197a561400b3770",
       "bytes": 5335291936,
       "path": "models/gemma-4-E4B-it-Q4_K_M.gguf",
-      "source": ""
+      "source": "hf://lmstudio-community/gemma-4-E4B-it-GGUF@99210a71094c6aa8559f764e0cadedd7d89de94d"
     },
     "bank-chat-gemma-4-e4b-it-q4_k_m": {
       "file": "bank-chat-gemma-4-E4B-it-Q4_K_M.gguf",
@@ -95,6 +95,26 @@
       "run": "runs/2026-12-20_1256_v0.5-hybrid",
       "status": "stable",
       "notes": "v0.4 with PII masking for the cloud: recall 15/15, precision 15/15 (evals/pii_cases.json)",
+      "model": "gemma-4-e4b-it-q4_k_m",
+      "launch": {
+        "cmd": "llama-server",
+        "args": [
+          "--reasoning",
+          "off"
+        ],
+        "note": "args — флаги стека сверх базовых из scripts/launch_local.py (--launch-args)"
+      },
+      "provider": {
+        "name": "local",
+        "model": "gemma-4-e4b-it-q4_k_m"
+      }
+    },
+    "v0.6": {
+      "date": "2026-12-20T15:33:27",
+      "git_rev": "99f55f5",
+      "run": "runs/2026-12-20_1533_v0.6-hybrid",
+      "status": "stable",
+      "notes": "v0.5 with degradation modes: local_only and cloud_only pass 19/19, none opens an operator ticket",
       "model": "gemma-4-e4b-it-q4_k_m",
       "launch": {
         "cmd": "llama-server",
