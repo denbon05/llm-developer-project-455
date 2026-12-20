@@ -11,7 +11,7 @@ Specs are written for AI agents, [docs/README.md](../README.md) is written for p
 | 5 | [Fine-tuning dataset](05-dataset.md) | 13 | done |
 | 6 | [Releases and rollback](06-release.md) | 9 | done |
 | 7 | [Request routing](07-routing.md) | 10 | done |
-| 8 | [Personal data masking](08-masking.md) | 10 | in progress |
+| 8 | [Personal data masking](08-masking.md) | 10 | done |
 | 9 | Hybrid mode and degradation | 11 | |
 | 10 | Cost and break-even | 12 | |
 | 11 | Acceptance | all | |

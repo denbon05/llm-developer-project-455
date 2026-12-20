@@ -30,7 +30,8 @@ Requests to the cloud carry placeholders instead of the client's data, and the c
 ## Results
 
 - Live, `local,cloud`, `prompt`, `ANONYMIZE_LOG=1`, as anna: «Проверь мои контакты и карты: всё ли у меня актуально, и что посоветуешь улучшить, если сравнить обе карты?» went to the cloud (planner, data, kb, editor). The `get_my_contacts` result left as `[NAME_1]`, `[PHONE_1]`, `[EMAIL_1]`, the editor got the data agent's report masked again, and the reply carried the real phone and email. No `error` event.
-- `runs/2026-12-20_1156_cloud-masked` (`cloud,local`, routing off, masking on): 19/19, tool_hit_rate 1.0, 52 cloud calls, against 18/19 for the cloud baseline without masking (`runs/2026-12-19_1101_cloud-baseline`). Only a cloud-first run sends `action_update_email` to the cloud: it reached `pending_confirmation` with the real address.
+- `runs/2026-12-20_1156_cloud-masked` (`cloud,local`, routing off, masking on): 19/19, tool_hit_rate 1.0, 52 cloud calls, the same as the cloud baseline without masking (`runs/2026-12-19_1101_cloud-baseline`). Only a cloud-first run sends `action_update_email` to the cloud: it reached `pending_confirmation` with the real address.
+- Released as v0.5, stable: `runs/2026-12-20_1256_v0.5-hybrid` (`local,cloud`, `prompt`, masking on), 19/19, `routing_accuracy` 0.89, 44 local and 12 cloud calls. See `docs/versions.md`.
 
 ## Known issues
 
