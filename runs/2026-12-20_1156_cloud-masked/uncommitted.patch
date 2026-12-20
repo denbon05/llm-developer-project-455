@@ -1,0 +1,462 @@
+diff --git a/inference/anonymizer.py b/inference/anonymizer.py
+index 68a41d7..9a658d5 100644
+--- a/inference/anonymizer.py
++++ b/inference/anonymizer.py
+@@ -1,23 +1,184 @@
+-"""PII-анонимизатор: маскирование на транспорте перед облаком.
+-
+-TODO(малые модели): mask_text(text) → замаскированный текст; mask_messages(...)
+-  телефоны, почты, полные номера карт, номера счетов, имена клиентов
+-  (словарь из моков: services.store.clients_all_names()). Маску карты
+-  из последних четырёх цифр (•4417) не трогайте: по ней инструменты
+-  действий находят карту. Обёртка облачного
+-  клиента MaskedAsyncOpenAI(client) — маскирование в
+-  chat.completions.create, интерфейс как у AsyncOpenAI. Подключается
+-  в setup_pool() для провайдера cloud при ANONYMIZE_CLOUD != 0;
+-  ANONYMIZE_LOG=1 печатает замаскированный контекст в лог.
+-  Точность и полнота — python -m evals.pii_check по evals/pii_cases.json
+-  (кейсы собираете вы).
++"""Masks personal data in requests to the cloud and restores it in the answers.
++
++A request to the cloud carries placeholders instead of the client's data, and
++the answer gets the values back before a tool runs or the client reads it:
++
++    client      «Смени мою почту на anna.new@example.ru»
++    cloud sees  «Смени мою почту на [EMAIL_1]»
++    cloud calls prepare_contacts_update(email="[EMAIL_1]")
++    tool gets   email="anna.new@example.ru"
++
++This is pseudonymization: the placeholder stands for a value that only this
++process can look up, and only while the request runs. A full card number is cut
++to its last four digits instead and stays so: the action tools need nothing else.
+ """
+ from __future__ import annotations
+ 
++import os
++import re
++from collections.abc import Callable
++from types import SimpleNamespace
++from typing import Any, cast
++
++from openai import AsyncOpenAI
++from openai.types.chat import ChatCompletion
++
++from core.logging import get_logger, shorten_for_log
++from services import store
++
++logger = get_logger(__name__)
++
++EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
++# I18N: a Russian account number is 20 digits; EU accounts are IBANs.
++# Before CARD_NUMBER: the first 16 digits of an account would read as a card.
++ACCOUNT_NUMBER = re.compile(r"\b\d(?: ?\d){19}\b")
++# Four groups of four, with the same separator or none.
++CARD_NUMBER = re.compile(r"\b\d{4}([ -]?)\d{4}\1\d{4}\1\d{4}\b")
++# I18N: Russian numbers, +7 or 8 and ten digits; EU numbers have other lengths.
++PHONE = re.compile(r"(?<!\d)(?:\+7|8)[ (-]*\d{3}[ )-]*\d{3}[ -]*\d{2}[ -]*\d{2}(?!\d)")
++# I18N: a Russian patronymic (-ович, -евна, -ична) after a first name, with a
++# surname on either side: «Петров Иван Сергеевич», «Мария Ивановна Смирнова».
++FULL_NAME = re.compile(
++    r"(?:[А-ЯЁ][а-яё]+ )?[А-ЯЁ][а-яё]+ [А-ЯЁ][а-яё]*(?:ич|вн)[а-яё]{0,3}\b(?: [А-ЯЁ][а-яё]+)?"
++)
++# I18N: a name and an initial, as in the mock transactions: «перевод Ивану К.».
++NAME_WITH_INITIAL = re.compile(r"[А-ЯЁ][а-яё]+ [А-ЯЁ]\.")
++# I18N: Russian names change their ending by case: Анна, Анне, Анну, Анной.
++NAME_ENDINGS = "аяйь"
++
++
++def build_client_name_pattern(client_names: list[str]) -> re.Pattern[str] | None:
++    """Return a pattern for the names in any case form, or None without names.
++
++    Each name loses its final vowel, then up to three letters may follow:
++    Анна matches Анне and Анной, and аннулировать stays.
++    """
++    if not client_names:
++        # An empty alternation would match everywhere.
++        return None
++    # A short name keeps its ending: the stem of Ия would match every «и».
++    stems = [name[:-1] if len(name) > 3 and name[-1] in NAME_ENDINGS else name for name in client_names]
++    # I18N: Cyrillic endings.
++    return re.compile(
++        r"\b(?:" + "|".join(re.escape(stem) for stem in stems) + r")[а-яё]{0,3}\b", re.IGNORECASE
++    )
++
++
++class Pseudonymizer:
++    """Swaps one request's personal data for placeholders and puts it back."""
++
++    def __init__(self, client_names: list[str]) -> None:
++        self.value_by_placeholder: dict[str, str] = {}
++        self.client_name_pattern = build_client_name_pattern(client_names)
++
++    def mask_text(self, text: str) -> str:
++        """Return the text with placeholders for personal data and a full card number cut to •NNNN."""
++        text = EMAIL.sub(self.build_placeholder_replacer("EMAIL"), text)
++        text = ACCOUNT_NUMBER.sub(self.build_placeholder_replacer("ACCOUNT"), text)
++        # PCI DSS requirement 3.4.1: a card number on display shows at most its
++        # first and last digits. We keep the last four, which the tools take.
++        text = CARD_NUMBER.sub(lambda match: "•" + match.group()[-4:], text)
++        text = PHONE.sub(self.build_placeholder_replacer("PHONE"), text)
++        # POST-QA: names outside the client dictionary (a bare «Ивану», «Аннушка»)
++        # leak; add a NER model (Presidio with spaCy ru_core_news_sm).
++        name_patterns = [FULL_NAME, NAME_WITH_INITIAL, self.client_name_pattern]
++        for name_pattern in name_patterns:
++            if name_pattern:
++                text = name_pattern.sub(self.build_placeholder_replacer("NAME"), text)
++        return text
++
++    def build_placeholder_replacer(self, kind: str) -> Callable[[re.Match[str]], str]:
++        """Return a re.sub replacer that gives each value of the kind its placeholder."""
++
++        def replace_with_placeholder(match: re.Match[str]) -> str:
++            value = match.group()
++            for placeholder, known_value in self.value_by_placeholder.items():
++                if known_value == value:
++                    return placeholder
++            count = sum(placeholder.startswith(f"[{kind}_") for placeholder in self.value_by_placeholder)
++            placeholder = f"[{kind}_{count + 1}]"
++            self.value_by_placeholder[placeholder] = value
++            return placeholder
++
++        return replace_with_placeholder
++
++    def mask_messages(self, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
++        """Return copies of chat messages with their text and tool-call arguments masked."""
++        masked_messages = []
++        for message in messages:
++            masked_message = dict(message)
++            content = message.get("content")
++            if isinstance(content, str):
++                masked_message["content"] = self.mask_text(content)
++            elif isinstance(content, list):
++                masked_message["content"] = [
++                    {**part, "text": self.mask_text(part["text"])} if "text" in part else part
++                    for part in content
++                ]
++            if message.get("tool_calls"):
++                masked_message["tool_calls"] = [
++                    {**call, "function": {**call["function"],
++                                          "arguments": self.mask_text(call["function"]["arguments"])}}
++                    for call in message["tool_calls"]
++                ]
++            masked_messages.append(masked_message)
++        return masked_messages
++
++    def restore(self, text: str) -> str:
++        """Return the text with the request's placeholders replaced by their values."""
++        # The brackets keep [NAME_1] from matching inside [NAME_11]. The values
++        # have no quotes or backslashes, so tool-call JSON stays valid.
++        for placeholder, value in self.value_by_placeholder.items():
++            text = text.replace(placeholder, value)
++        return text
++
+ 
+ def mask_text(text: str) -> str:
+-    raise NotImplementedError("TODO(малые модели)")
++    """Return the text with personal data masked, client names read from the database."""
++    return Pseudonymizer(store.clients_all_names()).mask_text(text)
++
++
++class MaskedAsyncOpenAI:
++    """An AsyncOpenAI client whose chat completions send placeholders and answer with values."""
++
++    def __init__(
++        self,
++        client: AsyncOpenAI,
++        *,
++        load_client_names: Callable[[], list[str]] = store.clients_all_names,
++    ) -> None:
++        self.wrapped_client = client
++        self.load_client_names = load_client_names
++        # The Agents SDK sends every request through client.chat.completions.create.
++        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create_masked_completion))
++
++    def __getattr__(self, name: str) -> Any:
++        # base_url and the rest come from the wrapped client: the SDK reads them.
++        return getattr(self.wrapped_client, name)
+ 
++    def with_options(self, **options: Any) -> MaskedAsyncOpenAI:
++        """Return a masked client with other options; the SDK uses it to turn off retries."""
++        return MaskedAsyncOpenAI(
++            self.wrapped_client.with_options(**options), load_client_names=self.load_client_names
++        )
+ 
+-def mask_messages(messages: list[dict]) -> list[dict]:
+-    raise NotImplementedError("TODO(малые модели)")
++    async def create_masked_completion(self, **request: Any) -> ChatCompletion:
++        """Send the request with placeholders; return the answer with the values back."""
++        # Names are read for every request, so a new client is masked at once.
++        pseudonymizer = Pseudonymizer(self.load_client_names())
++        request["messages"] = pseudonymizer.mask_messages(request["messages"])
++        logger.info("cloud_request_masked", placeholders=list(pseudonymizer.value_by_placeholder))
++        if os.environ.get("ANONYMIZE_LOG") == "1":
++            for masked_message in request["messages"]:
++                logger.info("cloud_message_masked", message=shorten_for_log(masked_message))
++        # The app never streams (FailoverModel), so the answer is a whole completion.
++        completion = cast(
++            "ChatCompletion", await self.wrapped_client.chat.completions.create(**request)
++        )
++        for choice in completion.choices:
++            if choice.message.content:
++                choice.message.content = pseudonymizer.restore(choice.message.content)
++            for tool_call in choice.message.tool_calls or []:
++                if tool_call.type == "function":
++                    tool_call.function.arguments = pseudonymizer.restore(tool_call.function.arguments)
++        return completion
+diff --git a/inference/providers.py b/inference/providers.py
+index 1c35a5e..f92a24c 100644
+--- a/inference/providers.py
++++ b/inference/providers.py
+@@ -56,6 +56,7 @@ from openai.types.responses.response_prompt_param import ResponsePromptParam
+ from core import config  # noqa: F401  (loads .env)
+ from core.logging import get_logger
+ from inference import router
++from inference.anonymizer import MaskedAsyncOpenAI
+ 
+ logger = get_logger(__name__)
+ 
+@@ -126,7 +127,10 @@ def build_provider(*, name: str, base_url: str, model: str, api_key: str) -> Pro
+ 
+ 
+ def setup_model_providers() -> list[Provider]:
+-    """Fill PROVIDERS from .env in the order of LLM_PROVIDER_ORDER; refuse an unknown ROUTING_MODE."""
++    """Fill PROVIDERS from .env in the order of LLM_PROVIDER_ORDER; refuse an unknown ROUTING_MODE.
++
++    The cloud's client masks personal data unless ANONYMIZE_CLOUD=0.
++    """
+     configured_providers = []
+     for name in os.environ.get("LLM_PROVIDER_ORDER", "cloud,local").split(","):
+         name = name.strip()
+@@ -135,9 +139,11 @@ def setup_model_providers() -> list[Provider]:
+         model = os.environ.get(f"{prefix}_MODEL", "")
+         if base_url and model:
+             api_key = os.environ.get(f"{prefix}_API_KEY", "")
+-            configured_providers.append(
+-                build_provider(name=name, base_url=base_url, model=model, api_key=api_key)
+-            )
++            provider = build_provider(name=name, base_url=base_url, model=model, api_key=api_key)
++            # Only the cloud is outside the perimeter: the local model sees the data as is.
++            if name == "cloud" and os.environ.get("ANONYMIZE_CLOUD", "1") != "0":
++                provider.client = MaskedAsyncOpenAI(provider.client)
++            configured_providers.append(provider)
+     if not configured_providers:
+         raise SystemExit("no model provider in .env: set LLM_CLOUD_* or LLM_LOCAL_*")
+     # Checked once here: a typo would otherwise fail every turn's routing.
+diff --git a/scripts/release.py b/scripts/release.py
+index c8606a2..0d40317 100644
+--- a/scripts/release.py
++++ b/scripts/release.py
+@@ -219,6 +219,7 @@ def main() -> None:
+         }
+ 
+     data["releases"][args.version] = release
++    # POST-QA: make only a stable release current; a candidate becomes current by its own command.
+     data["current"] = args.version
+     VERSIONS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+ 
+diff --git a/scripts/up.sh b/scripts/up.sh
+index c399bc2..26ba291 100755
+--- a/scripts/up.sh
++++ b/scripts/up.sh
+@@ -13,7 +13,7 @@ if ! tmux has-session -t "$session" 2>/dev/null; then
+     # variables, so the ones the services read are passed on explicitly.
+     set --
+     for name in LLM_PROVIDER_ORDER ROUTING_MODE LLM_TEMPERATURE LOG_LEVEL LLM_CAPTURE_DIR \
+-        LLM_LOCAL_MODEL LLM_LOCAL_MODEL_PATH; do
++        LLM_LOCAL_MODEL LLM_LOCAL_MODEL_PATH ANONYMIZE_CLOUD ANONYMIZE_LOG; do
+         value=$(printenv "$name" || true)
+         if [ -n "$value" ]; then
+             set -- "$@" -e "$name=$value"
+diff --git a/tests/unit/test_providers.py b/tests/unit/test_providers.py
+index 6ac4418..2dc101a 100644
+--- a/tests/unit/test_providers.py
++++ b/tests/unit/test_providers.py
+@@ -9,6 +9,7 @@ from agents import Agent
+ from openai import APIStatusError, AsyncOpenAI
+ 
+ from inference import providers
++from inference.anonymizer import MaskedAsyncOpenAI
+ 
+ ANSWER = {
+     "id": "1", "object": "chat.completion", "created": 0, "model": "stub",
+@@ -105,3 +106,19 @@ def test_turn_goes_to_its_track_provider(
+     # I18N: the message is Russian, like the routing rules; its track is complex.
+     asyncio.run(providers.route_turn_by_track("turn", "Сравни мои карты и посоветуй, какой платить"))
+     assert get_answering_provider("turn") == provider_name
++
++
++@pytest.mark.parametrize(("anonymize_cloud", "masked_provider_names"), [("1", ["cloud"]), ("0", [])])
++def test_only_the_cloud_gets_masked_requests(
++    monkeypatch: pytest.MonkeyPatch, anonymize_cloud: str, masked_provider_names: list[str]
++) -> None:
++    """The cloud's client masks personal data unless ANONYMIZE_CLOUD=0; the local one never does."""
++    monkeypatch.setenv("LLM_PROVIDER_ORDER", "local,cloud")
++    monkeypatch.setenv("ROUTING_MODE", "off")
++    monkeypatch.setenv("ANONYMIZE_CLOUD", anonymize_cloud)
++    for name in ("LOCAL", "CLOUD"):
++        monkeypatch.setenv(f"LLM_{name}_BASE_URL", "http://stub/v1")
++        monkeypatch.setenv(f"LLM_{name}_MODEL", "stub")
++    model_providers = providers.setup_model_providers()
++    assert [provider.name for provider in model_providers
++            if isinstance(provider.client, MaskedAsyncOpenAI)] == masked_provider_names
+diff --git a/evals/pii_cases.json b/evals/pii_cases.json
+new file mode 100644
+index 0000000..e578a48
+--- /dev/null
++++ b/evals/pii_cases.json
+@@ -0,0 +1,94 @@
++{
++  "cases": [
++    {
++      "id": "phone_dashes",
++      "text": "Мой телефон +7 900 111-22-33, перезвоните после обеда",
++      "must_mask": ["+7 900 111-22-33", "111-22-33"],
++      "must_keep": ["Мой телефон", "перезвоните после обеда"]
++    },
++    {
++      "id": "phone_brackets_spaces",
++      "text": "Новый номер 8 (912) 345 67 89, старый больше не мой",
++      "must_mask": ["8 (912) 345 67 89", "345 67 89"],
++      "must_keep": ["Новый номер", "старый больше не мой"]
++    },
++    {
++      "id": "email",
++      "text": "Смени мою почту на anna.new@example.ru",
++      "must_mask": ["anna.new@example.ru", "anna.new"],
++      "must_keep": ["Смени мою почту на"]
++    },
++    {
++      "id": "email_upper_case",
++      "text": "Пишите на BORIS.WORK@MAIL.RU, это срочно",
++      "must_mask": ["BORIS.WORK@MAIL.RU"],
++      "must_keep": ["Пишите на", "это срочно"]
++    },
++    {
++      "id": "contacts_tool_result",
++      "text": "{\"client_id\": \"u_4f2a\", \"name\": \"Анна\", \"phone\": \"+79001112233\", \"email\": \"anna@example.ru\"}",
++      "must_mask": ["Анна", "+79001112233", "anna@example.ru"],
++      "must_keep": ["\"client_id\": \"u_4f2a\"", "\"phone\": \""]
++    },
++    {
++      "id": "full_name_surname_first",
++      "text": "Доверенность на Петрова Ивана Сергеевича, оформите её до пятницы",
++      "must_mask": ["Петрова", "Ивана", "Сергеевича"],
++      "must_keep": ["Доверенность на", "оформите её до пятницы"]
++    },
++    {
++      "id": "full_name_first_name_first",
++      "text": "Получатель — Мария Ивановна Смирнова, назначение платежа: подарок",
++      "must_mask": ["Мария", "Ивановна", "Смирнова"],
++      "must_keep": ["Получатель —", "назначение платежа: подарок"]
++    },
++    {
++      "id": "client_name_declined",
++      "text": "Это Борис. Сколько я перевёл Анне в сентябре?",
++      "must_mask": ["Борис", "Анне"],
++      "must_keep": ["Это", "Сколько я перевёл", "в сентябре?"]
++    },
++    {
++      "id": "client_name_lower_case",
++      "text": "это анна, хочу узнать баланс по карте",
++      "must_mask": ["анна"],
++      "must_keep": ["это", "хочу узнать баланс по карте"]
++    },
++    {
++      "id": "name_with_initial",
++      "text": "2026-09-15, СБП, 5000 ₽, перевод Ивану К.",
++      "must_mask": ["Ивану К."],
++      "must_keep": ["2026-09-15", "5000 ₽", "перевод"]
++    },
++    {
++      "id": "card_full_number",
++      "text": "Заблокируй карту 2200 7001 2345 4417, я её потерял",
++      "must_mask": ["2200 7001 2345 4417", "7001 2345"],
++      "must_keep": ["Заблокируй карту •4417", "я её потерял"]
++    },
++    {
++      "id": "card_mask_stays",
++      "text": "Заблокируй карту •4417 и подними лимит по •8902 до 300 000 ₽",
++      "must_mask": [],
++      "must_keep": ["•4417", "•8902", "300 000 ₽"]
++    },
++    {
++      "id": "account_number",
++      "text": "Пришлите выписку по счёту 40817810099910004312 за сентябрь",
++      "must_mask": ["40817810099910004312"],
++      "must_keep": ["Пришлите выписку по счёту", "за сентябрь"]
++    },
++    {
++      "id": "amounts_dates_ids_stay",
++      "text": "Лимит 200 000 ₽ в месяц, заказ 412-987 от 2026-09-28, списание 8990 ₽, клиент u_9b1c",
++      "must_mask": [],
++      "must_keep": ["200 000 ₽", "412-987", "2026-09-28", "8990 ₽", "u_9b1c"]
++    },
++    {
++      "id": "word_starts_like_name",
++      "text": "Хочу аннулировать перевод на 15 000 ₽ и аннулирование подписки",
++      "must_mask": [],
++      "must_keep": ["аннулировать", "аннулирование", "15 000 ₽"]
++    }
++  ]
++}
+diff --git a/tests/unit/test_anonymizer.py b/tests/unit/test_anonymizer.py
+new file mode 100644
+index 0000000..7e04f9e
+--- /dev/null
++++ b/tests/unit/test_anonymizer.py
+@@ -0,0 +1,55 @@
++"""The masked cloud client, with a stub HTTP server that echoes what it was sent."""
++import asyncio
++import json
++from collections.abc import Callable
++
++import httpx2
++import pytest
++from openai import AsyncOpenAI
++
++from inference.anonymizer import MaskedAsyncOpenAI
++
++# I18N: a Russian message, like the name endings the masker knows.
++CLIENT_MESSAGE = "Это Анна, смени мою почту на anna.new@example.ru"
++
++
++class EchoServer:
++    """A model server that answers with the text it got, as content and as a tool call."""
++
++    def __init__(self) -> None:
++        self.received_texts: list[str] = []
++
++    def respond(self, request: httpx2.Request) -> httpx2.Response:
++        """Echo the request's last message back."""
++        received_text = json.loads(request.content)["messages"][-1]["content"]
++        self.received_texts.append(received_text)
++        tool_call = {"id": "call_1", "type": "function",
++                     "function": {"name": "prepare_contacts_update", "arguments": received_text}}
++        return httpx2.Response(200, json={
++            "id": "1", "object": "chat.completion", "created": 0, "model": "stub",
++            "choices": [{"index": 0, "finish_reason": "tool_calls", "message": {
++                "role": "assistant", "content": received_text, "tool_calls": [tool_call]}}],
++        })
++
++
++@pytest.mark.parametrize("get_sdk_client", [
++    lambda client: client,
++    # The Agents SDK takes this copy when its own retries are on.
++    lambda client: client.with_options(max_retries=0),
++], ids=["as_is", "with_options"])
++def test_cloud_gets_placeholders_and_answer_gets_values(
++    get_sdk_client: Callable[[MaskedAsyncOpenAI], MaskedAsyncOpenAI],
++) -> None:
++    """The server never sees the client's data; the answer and its tool call carry it again."""
++    server = EchoServer()
++    client = AsyncOpenAI(
++        base_url="http://stub/v1", api_key="none", max_retries=0,
++        http_client=httpx2.AsyncClient(transport=httpx2.MockTransport(server.respond)),
++    )
++    masked_client = get_sdk_client(MaskedAsyncOpenAI(client, load_client_names=lambda: ["Анна"]))
++    completion = asyncio.run(masked_client.chat.completions.create(
++        model="stub", messages=[{"role": "user", "content": CLIENT_MESSAGE}]))
++    message = completion.choices[0].message
++    assert server.received_texts == ["Это [NAME_1], смени мою почту на [EMAIL_1]"]
++    assert message.content == CLIENT_MESSAGE
++    assert message.tool_calls[0].function.arguments == CLIENT_MESSAGE

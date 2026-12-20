@@ -219,6 +219,7 @@ def main() -> None:
         }
 
     data["releases"][args.version] = release
+    # POST-QA: make only a stable release current; a candidate becomes current by its own command.
     data["current"] = args.version
     VERSIONS_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 

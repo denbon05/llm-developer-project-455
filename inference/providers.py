@@ -56,6 +56,7 @@ from openai.types.responses.response_prompt_param import ResponsePromptParam
 from core import config  # noqa: F401  (loads .env)
 from core.logging import get_logger
 from inference import router
+from inference.anonymizer import MaskedAsyncOpenAI
 
 logger = get_logger(__name__)
 
@@ -126,7 +127,10 @@ def build_provider(*, name: str, base_url: str, model: str, api_key: str) -> Pro
 
 
 def setup_model_providers() -> list[Provider]:
-    """Fill PROVIDERS from .env in the order of LLM_PROVIDER_ORDER; refuse an unknown ROUTING_MODE."""
+    """Fill PROVIDERS from .env in the order of LLM_PROVIDER_ORDER; refuse an unknown ROUTING_MODE.
+
+    The cloud's client masks personal data unless ANONYMIZE_CLOUD=0.
+    """
     configured_providers = []
     for name in os.environ.get("LLM_PROVIDER_ORDER", "cloud,local").split(","):
         name = name.strip()
@@ -135,9 +139,11 @@ def setup_model_providers() -> list[Provider]:
         model = os.environ.get(f"{prefix}_MODEL", "")
         if base_url and model:
             api_key = os.environ.get(f"{prefix}_API_KEY", "")
-            configured_providers.append(
-                build_provider(name=name, base_url=base_url, model=model, api_key=api_key)
-            )
+            provider = build_provider(name=name, base_url=base_url, model=model, api_key=api_key)
+            # Only the cloud is outside the perimeter: the local model sees the data as is.
+            if name == "cloud" and os.environ.get("ANONYMIZE_CLOUD", "1") != "0":
+                provider.client = MaskedAsyncOpenAI(provider.client)
+            configured_providers.append(provider)
     if not configured_providers:
         raise SystemExit("no model provider in .env: set LLM_CLOUD_* or LLM_LOCAL_*")
     # Checked once here: a typo would otherwise fail every turn's routing.

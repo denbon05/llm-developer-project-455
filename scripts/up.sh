@@ -13,7 +13,7 @@ if ! tmux has-session -t "$session" 2>/dev/null; then
     # variables, so the ones the services read are passed on explicitly.
     set --
     for name in LLM_PROVIDER_ORDER ROUTING_MODE LLM_TEMPERATURE LOG_LEVEL LLM_CAPTURE_DIR \
-        LLM_LOCAL_MODEL LLM_LOCAL_MODEL_PATH; do
+        LLM_LOCAL_MODEL LLM_LOCAL_MODEL_PATH ANONYMIZE_CLOUD ANONYMIZE_LOG; do
         value=$(printenv "$name" || true)
         if [ -n "$value" ]; then
             set -- "$@" -e "$name=$value"
@@ -48,6 +48,9 @@ if ! tmux has-session -t "$session" 2>/dev/null; then
         tmux send-keys -t "$pane" "make $1" Enter
         shift
     done
+else
+    # The running services keep the settings they started with.
+    echo "tmux session $session is already running: this shell's variables don't reach it; run make down first" >&2
 fi
 
 if [ -n "${TMUX:-}" ]; then

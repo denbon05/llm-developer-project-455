@@ -9,6 +9,7 @@ from agents import Agent
 from openai import APIStatusError, AsyncOpenAI
 
 from inference import providers
+from inference.anonymizer import MaskedAsyncOpenAI
 
 ANSWER = {
     "id": "1", "object": "chat.completion", "created": 0, "model": "stub",
@@ -105,3 +106,19 @@ def test_turn_goes_to_its_track_provider(
     # I18N: the message is Russian, like the routing rules; its track is complex.
     asyncio.run(providers.route_turn_by_track("turn", "Сравни мои карты и посоветуй, какой платить"))
     assert get_answering_provider("turn") == provider_name
+
+
+@pytest.mark.parametrize(("anonymize_cloud", "masked_provider_names"), [("1", ["cloud"]), ("0", [])])
+def test_only_the_cloud_gets_masked_requests(
+    monkeypatch: pytest.MonkeyPatch, anonymize_cloud: str, masked_provider_names: list[str]
+) -> None:
+    """The cloud's client masks personal data unless ANONYMIZE_CLOUD=0; the local one never does."""
+    monkeypatch.setenv("LLM_PROVIDER_ORDER", "local,cloud")
+    monkeypatch.setenv("ROUTING_MODE", "off")
+    monkeypatch.setenv("ANONYMIZE_CLOUD", anonymize_cloud)
+    for name in ("LOCAL", "CLOUD"):
+        monkeypatch.setenv(f"LLM_{name}_BASE_URL", "http://stub/v1")
+        monkeypatch.setenv(f"LLM_{name}_MODEL", "stub")
+    model_providers = providers.setup_model_providers()
+    assert [provider.name for provider in model_providers
+            if isinstance(provider.client, MaskedAsyncOpenAI)] == masked_provider_names
