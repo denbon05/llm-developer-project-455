@@ -42,6 +42,7 @@ The local model serves the usual turns, the cloud gets the complex ones masked, 
 ## Results
 
 - The runs per mode, their numbers and the mode contract are in `docs/modes.md`. Both `local_only` and `cloud_only` passed the whole eval set; the notices before an answer didn't change an outcome.
+- Released as v0.6, stable: `runs/2026-12-20_1533_v0.6-hybrid` (`ok` mode), 19/19, 44 local and 11 cloud calls. See `docs/versions.md`.
 
 ## Known issues
 
