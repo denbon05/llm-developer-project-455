@@ -52,5 +52,4 @@ The local model serves the usual turns, the cloud gets the complex ones masked, 
 - The hook says «модели чата недоступны» and opens «авария: оба провайдера недоступны» for any error that escapes the turn, a bug or a rejected request too.
 - With `ROUTING_MODE=off` a turn has no track, so `local_only` adds no note to complex questions.
 - `CLOUD_ONLY_NOTICE` says the data is hidden; with `ANONYMIZE_CLOUD=0` it isn't.
-- `data/dialogs/10_read_balance.yaml` fails when the model writes «счёт»: the dialog runner lowercases but doesn't fold ё. Seen 2026-12-20 in `ok` mode, unrelated to the modes.
 - The mode contract in `docs/modes.md` is checked by reading the labelled run's report; no script compares them.

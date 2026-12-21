@@ -1,0 +1,158 @@
+diff --git a/.env.example b/.env.example
+index a92a898..8ee1c87 100644
+--- a/.env.example
++++ b/.env.example
+@@ -1,7 +1,7 @@
+ # ── Провайдеры модели: облако и локаль под одним контрактом ─────────────
+ # Порядок пула: кто первый — основной (провайдеры: cloud,local; гибрид:
+ # local-first: local,cloud). Провайдер без LLM_<ИМЯ>_* пропускается.
+-LLM_PROVIDER_ORDER=cloud,local
++LLM_PROVIDER_ORDER=local,cloud
+ 
+ # Температура генерации агентов (шаг адаптации): попадает в манифест прогона
+ LLM_TEMPERATURE=0.1
+diff --git a/Makefile b/Makefile
+index cfd6f2b..8066c2d 100644
+--- a/Makefile
++++ b/Makefile
+@@ -38,6 +38,7 @@ help:
+ 	@echo "make verify     - та ли версия отвечает (check_version)"
+ 	@echo "make rollback   - откат: python -m scripts.rollback v0.X"
+ 	@echo "make metrics    - отчёт по llm_calls"
++	@echo "make trace      - один ход: llm_calls, tool_calls, audit_log; T=trace_id, без него последний"
+ 	@echo "make tco        - стоимость диалога и break-even"
+ 	@echo "make reset      - вернуть демо-данные моков в исходное"
+ 
+@@ -155,6 +156,11 @@ rollback:
+ metrics:
+ 	$(RUN) python -m scripts.metrics_report
+ 
++# T picks the turn; without it the newest one is shown.
++T ?=
++trace:
++	$(RUN) python -m scripts.show_trace $(T)
++
+ tco:
+ 	$(RUN) python -m scripts.tco
+ 
+diff --git a/README.md b/README.md
+index d94dbd4..e24c3f4 100644
+--- a/README.md
++++ b/README.md
+@@ -47,7 +47,7 @@ In `.env`, fill in the providers:
+ - `LLM_LOCAL_MODEL`: the name the server gives the model, one per file (`gemma-4-e4b-it-q4_k_m`): a release records the file under it;
+ - `LLM_LOCAL_BASE_URL=http://127.0.0.1:8081/v1` and `LLM_LOCAL_STACK=llama.cpp` for `make llm`;
+ - `LLM_CLOUD_*`: an OpenAI-compatible cloud endpoint, its model and key;
+-- `LLM_PROVIDER_ORDER`: the providers to try, in order (`cloud,local`, or `local` alone).
++- `LLM_PROVIDER_ORDER`: the providers to try, in order (`local,cloud`: the local model first, the cloud as fallback; or `local` alone).
+ 
+ ## Run
+ 
+diff --git a/scripts/run_scenarios.py b/scripts/run_scenarios.py
+index 63353ed..77461b0 100644
+--- a/scripts/run_scenarios.py
++++ b/scripts/run_scenarios.py
+@@ -57,6 +57,13 @@ def _get_text(events: list[dict]) -> str:
+     return "\n".join(replies)
+ 
+ 
++def fold_for_match(text: str) -> str:
++    """Lowercases the text and turns «ё» into «е»."""
++    # A model writes «счёт» or «счет» at random; both must match the expectation.
++    # I18N: English needs only the lowercase.
++    return text.lower().replace("ё", "е")
++
++
+ async def check_expectations(c: httpx.AsyncClient, scenario_user: str, turn: dict,
+                              turn_events: list[dict]) -> tuple[bool, str]:
+     """Ожидания реплики — по событиям этого хода; состояние — по мокам сейчас.
+@@ -79,10 +86,10 @@ async def check_expectations(c: httpx.AsyncClient, scenario_user: str, turn: dic
+         if not expect["card"] and cards:
+             return False, "карточка не ожидалась, но пришла"
+     for needle in expect.get("reply_contains", []) or []:
+-        if needle.lower() not in text.lower():
++        if fold_for_match(needle) not in fold_for_match(text):
+             return False, f"в ответе нет «{needle}» (ответ: {text[:120]})"
+     for needle in expect.get("reply_not_contains", []) or []:
+-        if needle.lower() in text.lower():
++        if fold_for_match(needle) in fold_for_match(text):
+             return False, f"в ответе лишнее «{needle}»"
+ 
+     state = expect.get("state", {}) or {}
+diff --git a/scripts/show_trace.py b/scripts/show_trace.py
+new file mode 100644
+index 0000000..f1ccf90
+--- /dev/null
++++ b/scripts/show_trace.py
+@@ -0,0 +1,71 @@
++"""Prints one turn's rows of llm_calls, tool_calls and audit_log in time order."""
++from __future__ import annotations
++
++import json
++import sys
++from typing import LiteralString
++
++from core import db
++
++QUERY_BY_TABLE: dict[str, LiteralString] = {
++    "llm_calls": "select * from llm_calls where trace_id = %s",
++    "tool_calls": "select * from tool_calls where trace_id = %s",
++    "audit_log": "select * from audit_log where trace_id = %s",
++}
++
++
++def find_newest_trace_id() -> str | None:
++    """Returns the trace id of the newest row in the three tables."""
++    newest_row = db.fetchone(
++        """
++        select trace_id from (
++            select trace_id, ts from llm_calls
++            union all select trace_id, ts from tool_calls
++            union all select trace_id, ts from audit_log
++        ) as trace_rows
++        where coalesce(trace_id, '') <> ''
++        order by ts desc
++        limit 1
++        """
++    )
++    return newest_row["trace_id"] if newest_row else None
++
++
++def describe_trace_row(table: str, row: dict) -> str:
++    """Returns one printed line: the time, the table and the row's main fields."""
++    if table == "llm_calls":
++        fields = [row["agent"], row["provider"], row["model"],
++                  f"in={row['input_tokens']} out={row['output_tokens']}", f"{row['latency_ms']} ms"]
++    elif table == "tool_calls":
++        fields = [row["tool"], str(row["outcome"]), json.dumps(row["args"], ensure_ascii=False),
++                  f"{row['latency_ms']} ms"]
++    else:
++        fields = [row["who"], row["what"], row["outcome"]]
++        # An action records the value it changed, e.g. a card's status.
++        if row["before"] is not None or row["after"] is not None:
++            fields.append(f"{json.dumps(row['before'], ensure_ascii=False)} → "
++                          f"{json.dumps(row['after'], ensure_ascii=False)}")
++        if row["detail"]:
++            fields.append(row["detail"])
++    time_of_day = row["ts"].astimezone().strftime("%H:%M:%S.%f")[:-3]
++    return f"{time_of_day} {table:<10} " + "  ".join(str(field) for field in fields)
++
++
++def main() -> int:
++    trace_id = sys.argv[1] if len(sys.argv) > 1 else find_newest_trace_id()
++    if trace_id is None:
++        print("no turns recorded yet")
++        return 1
++    rows_by_table = {table: db.fetchall(query, (trace_id,)) for table, query in QUERY_BY_TABLE.items()}
++    print(f"trace {trace_id}: " + ", ".join(f"{len(rows)} in {table}" for table, rows in rows_by_table.items()))
++    timeline = sorted(
++        ((table, row) for table, rows in rows_by_table.items() for row in rows),
++        key=lambda table_and_row: table_and_row[1]["ts"],
++    )
++    for table, row in timeline:
++        print(describe_trace_row(table, row))
++    return 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())

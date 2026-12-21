@@ -1,0 +1,7 @@
+trace tr_455bb1f599c5: 3 in llm_calls, 1 in tool_calls, 0 in audit_log
+17:46:38.259 llm_calls  local:планировщик  local  gemma-4-e4b-it-q4_k_m  in=1063 out=74  4606 ms
+17:46:40.763 tool_calls prepare_block_card  ok  {"mask": "4417"}  10 ms
+17:46:45.189 llm_calls  local:агент действий (карты, лимиты, контакты) (anna)  local  gemma-4-e4b-it-q4_k_m  in=2078 out=135  6913 ms
+17:46:48.402 llm_calls  local:редактор (anna)  local  gemma-4-e4b-it-q4_k_m  in=267 out=76  3203 ms
+trace tr_e843ad5a3a61: 0 in llm_calls, 0 in tool_calls, 1 in audit_log
+17:46:48.448 audit_log  u_4f2a  block_card  executed  "active" → "blocked"

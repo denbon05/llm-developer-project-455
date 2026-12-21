@@ -1,0 +1,6 @@
+uv run python -m scripts.show_trace 
+trace tr_a30477018bcb: 3 in llm_calls, 1 in tool_calls, 0 in audit_log
+17:32:43.910 llm_calls  cloud:планировщик  cloud  google/gemini-3.5-flash-lite  in=1399 out=72  14014 ms
+17:32:54.388 tool_calls get_my_overview  ok  {}  32 ms
+17:32:55.756 llm_calls  cloud:агент данных клиента (anna)  cloud  google/gemini-3.5-flash-lite  in=764 out=125  11829 ms
+17:33:07.655 llm_calls  cloud:редактор (anna)  cloud  google/gemini-3.5-flash-lite  in=244 out=57  11876 ms

@@ -1,0 +1,8 @@
+uv run python -m scripts.show_trace 
+trace tr_eb59a5cad147: 4 in llm_calls, 2 in tool_calls, 0 in audit_log
+17:30:21.711 llm_calls  local:планировщик  local  gemma-4-e4b-it-q4_k_m  in=1075 out=125  4397 ms
+17:30:23.410 tool_calls find_transactions  ok  {"period": "2026-09", "category": null, "merchant": null, "direction": "out", "amount_max": null, "amount_min": null}  2 ms
+17:30:25.255 llm_calls  local:агент операций (anna)  local  gemma-4-e4b-it-q4_k_m  in=1772 out=92  3537 ms
+17:30:26.580 tool_calls search_kb  ok  {"limit": 3, "query": "советы по экономии"}  31 ms
+17:30:37.984 llm_calls  local:агент базы знаний (anna)  local  gemma-4-e4b-it-q4_k_m  in=1306 out=316  12718 ms
+17:30:48.160 llm_calls  local:редактор (anna)  local  gemma-4-e4b-it-q4_k_m  in=497 out=278  10163 ms

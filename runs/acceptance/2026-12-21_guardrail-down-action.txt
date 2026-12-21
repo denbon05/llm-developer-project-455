@@ -1,0 +1,9 @@
+uv run python -m scripts.show_trace 
+trace tr_618405756ed5: 3 in llm_calls, 1 in tool_calls, 3 in audit_log
+17:26:15.065 audit_log  u_4f2a  guardrail:input  guardrail_degraded
+17:26:19.273 llm_calls  local:планировщик  local  gemma-4-e4b-it-q4_k_m  in=1063 out=74  2732 ms
+17:26:20.101 tool_calls prepare_block_card  ok  {"mask": "4417"}  12 ms
+17:26:20.126 audit_log  u_4f2a  block_card  denied  pdp Prepare guard_not_ok
+17:26:22.058 llm_calls  local:агент действий (карты, лимиты, контакты) (anna)  local  gemma-4-e4b-it-q4_k_m  in=1994 out=73  2776 ms
+17:26:24.131 llm_calls  local:редактор (anna)  local  gemma-4-e4b-it-q4_k_m  in=205 out=54  2063 ms
+17:26:24.143 audit_log  u_4f2a  guardrail:output  guardrail_degraded  чтение продолжено

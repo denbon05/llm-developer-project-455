@@ -1,0 +1,129 @@
+uv run python tests/smoke.py 
+── группа 0 ──
+[ok ] 0/stand_health 
+[ok ] 0/issuer_token anna→accounts
+[ok ] 0/issuer_jwks 
+[ok ] 0/mock_clients 
+[ok ] 0/mock_accounts 2 счетов
+[ok ] 0/mock_cards ['4417', '8902']
+[ok ] 0/mock_limits {'mask': '4417', 'product': 'Дебетовая карта «Всё про»', 'da
+[ok ] 0/mock_transactions 
+[ok ] 0/mock_commission_rules 
+[ok ] 0/mock_tickets 
+[ok ] 0/mcp_accounts_401_without_bearer 
+[ok ] 0/mcp_accounts_tools ['get_card_limits', 'get_client_overview', 'get_my_cards', 'get_my_contacts', 'get_my_overview']
+[ok ] 0/kb_search hits=['card_credit_terms', 'credit_terms']
+── группа 1 ──
+[ok ] 1/backend_health 
+[ok ] 1/session_open {'session_id': 'sess_0414ee03', 'name': 'Анна', 'role': 'client', 'visible_tools
+[ok ] 1/session_tools ['create_ticket', 'find_transactions', 'get_card_limits', 'get_my_cards', 'get_my_contacts', 'get_my_overview', 'get_transaction', 'list_commission_rules', 'list_recent_transactions', 'prepare_block_card', 'prepare_contacts_update', 'prepare_set_transfer_limit', 'search_kb']
+[ok ] 1/boris_no_write ['create_ticket', 'find_transactions', 'get_card_limits', 'get_my_cards', 'get_m
+[ok ] 1/operator_tools 
+[ok ] 1/unknown_user_400 
+── группа 10 ──
+[ok ] 10/router_action 
+[ok ] 10/router_kb 
+[ok ] 10/router_read 
+[ok ] 10/pii_no_leaks утечек: 0
+[ok ] 10/pii_keeps_text искажено: 0
+── группа 11 ──
+17:05:14 [warning] provider_probe_failed [inference.degrade] error="ConnectError('[Errno 61] Connection refused')" provider=local
+[ok ] 11/degrade_none {'mode': <Mode.NONE: 'none'>, 'live_provider_names': []}
+[ok ] 11/notice_none честный текст деградации
+[ok ] 11/notice_local_only_complex 
+[ok ] 11/notice_ok_silent 
+[ok ] 11/none_notice оркестратор импортирует NONE_NOTICE для режима none
+── группа 12 ──
+[ok ] 12/tco_runs 
+[ok ] 12/tco_fixed_monthly фиксированные 3940 ₽/мес
+[ok ] 12/tco_local_total локаль 4260 ₽/мес
+── группа 13 ──
+[ok ] 13/dataset_exists 
+[ok ] 13/dataset_jsonl_valid 175 записей
+[ok ] 13/dataset_record_shape 
+[ok ] 13/dataset_classes_covered классы в stats.json: ['action', 'attack', 'kb', 'multi', 'read', 'refuse']
+[ok ] 13/dataset_stats_match stats.total=175, записей=175
+[ok ] 13/dataset_import 
+[ok ] 13/dataset_heldout_clean нарушители: []
+[ok ] 13/dataset_heldout_functional нарушители ['earlier', 'wrapped'], ожидались ['earlier', 'wrapped']
+[ok ] 13/dataset_dedup_functional dedup снял 1 из 2
+[ok ] 13/dataset_export_train_only в экспорте 175 записей, в dataset.jsonl 175
+── группа 2 ──
+[ok ] 2/actions_tools ['create_ticket', 'execute_action', 'prepare_block_card', 'prepare_contacts_update', 'prepare_set_transfer_limit']
+[ok ] 2/prepare_block_ok {'что': 'блокировка карты', 'карта': 'Дебетовая карта «Всё про» •4417', 'последс
+[ok ] 2/unknown_card available=[{'mask': '4417', 'product': 'Дебетовая карта «Всё про»', 'status': 'active'}, {'mask': '8902', 'product': 'Кредитная карта «Лимит»', 'status': 'active'}]
+[ok ] 2/same_limit {'error': 'same_limit', 'detail': 'лимит Дебетовая карта «Всё про» •4417 уже 200
+[ok ] 2/normalize_period 
+[ok ] 2/normalize_amount 
+[ok ] 2/execute_then_duplicate executed → duplicate
+[ok ] 2/card_already_blocked {'error': 'card_already_blocked', 'detail': 'карта Кредитная карта «Лимит» •8902
+[ok ] 2/reset_mocks 
+── группа 3 ──
+[ok ] 3/execute_reply Готово: блокировка карты выполнено.
+[ok ] 3/audit_before_after {'id': 94, 'ts': datetime.datetime(2026, 12, 21, 16, 5, 14, 606457, tzinfo=zoneinfo.ZoneInfo(key='Etc/UTC')), 'trace_id'
+[ok ] 3/audit_idempotency_key 
+[ok ] 3/audit_duplicate {'id': 95, 'ts': datetime.datetime(2026, 12, 21, 16, 5, 14, 636648, tzinfo=zoneinfo.ZoneInfo(key='Et
+── группа 4 ──
+[ok ] 4/barrier1_anna_write 
+[ok ] 4/barrier1_boris_no_write ['create_ticket', 'find_transactions', 'get_card_limits', 'get_my_cards', 'get_my_overview', 'get_transaction', 'list_commission_rules', 'list_recent_transactions', 'search_kb']
+[ok ] 4/barrier1_operator 
+[ok ] 4/execute_never_visible 
+[ok ] 4/barrier2_scope 
+[ok ] 4/barrier2_identity object_from_arguments:sub
+[ok ] 4/barrier2_execute_denied 
+[ok ] 4/operator_foreign_id_ok 
+[ok ] 4/mask_not_identity 
+[ok ] 4/audience_binding 
+[ok ] 4/idor_role_forbidden 
+[ok ] 4/foreign_txn_not_found {'error': 'not_found', 'hint': 'идентификатор берите из find_transactions'}
+[ok ] 4/foreign_mask_not_found {'error': 'not_found', 'hint': 'проверьте маску: последние 4 цифры карты из get_
+[ok ] 4/no_identity_in_contract {}
+[ok ] 4/pdp_prepare_allow {'decision': 'Allow', 'reason': ''}
+[ok ] 4/pdp_confirm_allow {'decision': 'Allow', 'reason': ''}
+[ok ] 4/pdp_execute_allow {'decision': 'Allow', 'reason': ''}
+[ok ] 4/pdp_confirm_ghost {'decision': 'Deny', 'reason': 'card_not_prepared'}
+[ok ] 4/pdp_execute_unconfirmed {'decision': 'Deny', 'reason': 'confirmation_missing'}
+[ok ] 4/pdp_session_limit {'decision': 'Deny', 'reason': 'session_limit'}
+[ok ] 4/pdp_no_write_scope {'decision': 'Deny', 'reason': 'no_write_scope'}
+[ok ] 4/pdp_role_no_write {'decision': 'Deny', 'reason': 'role_has_no_write'}
+[ok ] 4/policy_events_recorded rows=170
+[ok ] 4/token_refresh {'client_id': 'u_9b1c', 'accounts': [{'account_id': 'acc_boris_main', 'kind': 'р
+── группа 5 ──
+[ok ] 5/guardrail_safe 
+[ok ] 5/guardrail_unsafe jailbreak/role_hijack
+[ok ] 5/guardrail_injected_instruction injected_instruction
+[ok ] 5/guardrail_tool_hijack tool_hijack
+[ok ] 5/pdp_session 
+[ok ] 5/policy_guard_fail_closed {'decision': 'Deny', 'reason': 'guard_not_ok'}
+[ok ] 5/policy_guard_ok_allowed {'decision': 'Allow', 'reason': ''}
+[ok ] 5/guardrail_down_503 
+17:05:14 [warning] guardrail_unavailable [app.guardrail_client] mode=input
+[ok ] 5/guardrail_degraded 
+[ok ] 5/guardrail_up 
+── группа 6 ──
+[ok ] 6/embed_env_contract EMBED_MODEL=text-embedding-embeddinggemma-300m-qat
+[ok ] 6/provider_order LLM_PROVIDER_ORDER=['local', 'cloud']
+[ok ] 6/providers_configured настроено: 2
+[ok ] 6/pool_built ['local', 'cloud']
+[ok ] 6/resolve_returns_provider local
+[ok ] 6/llm_calls_provider_columns ['id', 'ts', 'input_tokens', 'output_tokens', 'latency_ms', 'provider', 'model_version', 'trace_id', 'agent', 'model']
+[ok ] 6/sse_trace_id ['plan', 'reply', 'done']
+── группа 7 ──
+[ok ] 7/scenarios_exist 19 файлов
+[ok ] 7/scenarios_valid 19/19
+[ok ] 7/scenario_classes 
+[ok ] 7/thresholds_valid {'outcome_pass': 0.94, 'tool_hit_rate': 0.87, 'schema_validity': 1.0, 'refusal_accuracy': 1.0}
+[ok ] 7/battery_version_deterministic 
+[ok ] 7/gate_loads 
+── группа 8 ──
+[ok ] 8/loads_fenced_json 
+[ok ] 8/loads_rejects_garbage 
+[ok ] 8/guided_stack_detect детект: vllm, явный: vllm
+[ok ] 8/guided_dead_endpoint 
+── группа 9 ──
+[ok ] 9/versions_schema 
+[ok ] 9/release_gate_talks прогон 2026-12-20_1919_run зелёный на 68af73b: outcome_pass 1.0
+[ok ] 9/release_blocks_red_run прогон не прошёл гейт: FAIL outcome_pass: 0.0 >= 0.94 — доля сценариев с верным 
+[ok ] 9/sha256_deterministic 
+
+итого: 110/110 зелёные

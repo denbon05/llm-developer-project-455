@@ -1,0 +1,11 @@
+17:48:10 [info] turn_routed [inference.providers] mode=prompt provider=cloud trace_id=tr_ff621f5bf24a track=complex
+17:48:10 [info] cloud_request_masked [inference.anonymizer] placeholders=[] trace_id=tr_ff621f5bf24a
+17:48:11 [info] agent_finished [app.llm] agent=планировщик input_tokens=1419 latency_ms=1107 output_tokens=92 provider=cloud trace_id=tr_ff621f5bf24a
+17:48:11 [info] cloud_request_masked [inference.anonymizer] placeholders=[] trace_id=tr_ff621f5bf24a
+17:48:12 [info] cloud_request_masked [inference.anonymizer] placeholders=['[EMAIL_1]', '[PHONE_1]', '[NAME_1]'] trace_id=tr_ff621f5bf24a
+17:48:13 [info] agent_finished [app.llm] agent='агент данных клиента (anna)' input_tokens=749 latency_ms=1904 output_tokens=144 provider=cloud trace_id=tr_ff621f5bf24a
+17:48:13 [info] cloud_request_masked [inference.anonymizer] placeholders=[] trace_id=tr_ff621f5bf24a
+17:48:14 [info] cloud_request_masked [inference.anonymizer] placeholders=[] trace_id=tr_ff621f5bf24a
+17:48:15 [info] agent_finished [app.llm] agent='агент базы знаний (anna)' input_tokens=936 latency_ms=1970 output_tokens=420 provider=cloud trace_id=tr_ff621f5bf24a
+17:48:15 [info] cloud_request_masked [inference.anonymizer] placeholders=['[EMAIL_1]', '[PHONE_1]'] trace_id=tr_ff621f5bf24a
+17:48:16 [info] agent_finished [app.llm] agent='редактор (anna)' input_tokens=678 latency_ms=780 output_tokens=142 provider=cloud trace_id=tr_ff621f5bf24a

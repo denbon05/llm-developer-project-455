@@ -38,6 +38,7 @@ help:
 	@echo "make verify     - та ли версия отвечает (check_version)"
 	@echo "make rollback   - откат: python -m scripts.rollback v0.X"
 	@echo "make metrics    - отчёт по llm_calls"
+	@echo "make trace      - один ход: llm_calls, tool_calls, audit_log; T=trace_id, без него последний"
 	@echo "make tco        - стоимость диалога и break-even"
 	@echo "make reset      - вернуть демо-данные моков в исходное"
 
@@ -154,6 +155,11 @@ rollback:
 
 metrics:
 	$(RUN) python -m scripts.metrics_report
+
+# T picks the turn; without it the newest one is shown.
+T ?=
+trace:
+	$(RUN) python -m scripts.show_trace $(T)
 
 tco:
 	$(RUN) python -m scripts.tco

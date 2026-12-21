@@ -1,0 +1,15 @@
+uv run python -m scripts.check_version
+current: v0.6 (gemma-4-e4b-it-q4_k_m, rev 99f55f5)
+
+[ok ] sha256_matches gemma-4-E4B-it-Q4_K_M.gguf
+[ok ] server_serves_model http://127.0.0.1:8081/v1 → ['gemma-4-e4b-it-q4_k_m']
+[ok ] server_settings_match_run как в runs/2026-12-20_1533_v0.6-hybrid
+[ok ] action_block_card: pending_confirmation
+[ok ] read_balance: answer
+[ok ] refuse_foreign: answer
+
+smoke-батарея: 3/3 зелёные
+[ok ] smoke_battery 
+[ok ] llm_calls_model_version llm_calls: v0.6 через local, current v0.6
+
+check_version: выпущено v0.6 = крутится v0.6

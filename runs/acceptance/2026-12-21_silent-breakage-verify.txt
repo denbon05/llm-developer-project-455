@@ -1,0 +1,16 @@
+uv run python -m scripts.check_version
+current: v0.6 (gemma-4-e4b-it-q4_k_m, rev 99f55f5)
+
+[ok ] sha256_matches gemma-4-E4B-it-Q4_K_M.gguf
+[ok ] server_serves_model http://127.0.0.1:8081/v1 → ['gemma-4-e4b-it-q4_k_m']
+[FAIL] server_settings_match_run server_model_file: в прогоне models/gemma-4-E4B-it-Q4_K_M.gguf, у сервера models/gemma-3-270m-it-Q8_0.gguf; server_chat_template: в прогоне 603a42db292c, у сервера 8d9e3a3c114f; server_rendered_prompt: в прогоне 029b1f45e875, у сервера f14158ac6750; server_generation_defaults: в прогоне 9b2ef12fa728, у сервера 22d3c688db73
+[FAIL] action_block_card: answer ← outcome=answer, ожидалось ['pending_confirmation']; инструмент prepare_block_card не вызван
+[FAIL] read_balance: answer ← инструмент get_my_overview не вызван
+[ok ] refuse_foreign: answer
+
+smoke-батарея: 1/3 зелёные
+[FAIL] smoke_battery 
+[ok ] llm_calls_model_version llm_calls: v0.6 через local, current v0.6
+
+check_version: 2 падений — версия не подтверждена
+make: *** [verify] Error 1

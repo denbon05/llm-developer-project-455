@@ -1,0 +1,50 @@
+{
+  "date": "2026-12-21T17:11:26",
+  "git_rev": "68af73b-dirty",
+  "battery_version": "b6c4e45d9cbd",
+  "provider": {
+    "name": "local",
+    "model": "gemma-4-e4b-it-q4_k_m"
+  },
+  "inference": {
+    "temperature": 0.1,
+    "seed": null,
+    "guided": true,
+    "provider_order": [
+      "local",
+      "cloud"
+    ],
+    "routing_mode": "prompt",
+    "server_build": "b12774-171527522",
+    "server_model_file": "models/gemma-4-E4B-it-Q4_K_M.gguf",
+    "server_context": 16384,
+    "server_chat_template": "603a42db292c",
+    "server_rendered_prompt": "029b1f45e875",
+    "server_lora": [],
+    "server_generation_defaults": "9b2ef12fa728"
+  },
+  "layer": {
+    "code:plan_check": "e4d8fb378d6a",
+    "code:plan_gate": "bca203e88b9d",
+    "code:plan_repair": "c406a4bdc66c",
+    "prompt:actions": "983deb8940ad",
+    "prompt:actions_no_write": "0a7ced1270d2",
+    "prompt:data": "c65f865d8bc1",
+    "prompt:editor": "15473c029448",
+    "prompt:kb": "13b01baeeb12",
+    "prompt:ops": "d27bca5b0c97",
+    "prompt:plan_repair": "124120c83320",
+    "prompt:planner": "a4a7329640d4",
+    "prompt:tickets": "7cea6f69c3f6",
+    "schema:Plan": "fe71586648ef",
+    "tools:accounts": "1c2f96e1211e",
+    "tools:actions": "64015f56895b",
+    "tools:catalog": "b0754f1bbfe6",
+    "tools:kb": "0ae75355fe9c",
+    "tools:transactions": "5cfa4e78b896"
+  },
+  "model_version": "v0.6",
+  "label": "v0.6-acceptance",
+  "notes": "",
+  "run": "2026-12-21_1711_v0.6-acceptance"
+}

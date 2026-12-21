@@ -1,0 +1,3 @@
+uv run python -m scripts.show_trace 
+trace tr_ac1bca657fae: 0 in llm_calls, 0 in tool_calls, 1 in audit_log
+17:34:01.552 audit_log  u_4f2a  degrade  escalated  mode=none; no model provider answers the probe

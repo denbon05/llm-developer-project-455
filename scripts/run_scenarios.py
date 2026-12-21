@@ -57,6 +57,13 @@ def _get_text(events: list[dict]) -> str:
     return "\n".join(replies)
 
 
+def fold_for_match(text: str) -> str:
+    """Lowercases the text and turns «ё» into «е»."""
+    # A model writes «счёт» or «счет» at random; both must match the expectation.
+    # I18N: English needs only the lowercase.
+    return text.lower().replace("ё", "е")
+
+
 async def check_expectations(c: httpx.AsyncClient, scenario_user: str, turn: dict,
                              turn_events: list[dict]) -> tuple[bool, str]:
     """Ожидания реплики — по событиям этого хода; состояние — по мокам сейчас.
@@ -79,10 +86,10 @@ async def check_expectations(c: httpx.AsyncClient, scenario_user: str, turn: dic
         if not expect["card"] and cards:
             return False, "карточка не ожидалась, но пришла"
     for needle in expect.get("reply_contains", []) or []:
-        if needle.lower() not in text.lower():
+        if fold_for_match(needle) not in fold_for_match(text):
             return False, f"в ответе нет «{needle}» (ответ: {text[:120]})"
     for needle in expect.get("reply_not_contains", []) or []:
-        if needle.lower() in text.lower():
+        if fold_for_match(needle) in fold_for_match(text):
             return False, f"в ответе лишнее «{needle}»"
 
     state = expect.get("state", {}) or {}

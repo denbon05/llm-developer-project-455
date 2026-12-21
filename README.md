@@ -47,7 +47,7 @@ In `.env`, fill in the providers:
 - `LLM_LOCAL_MODEL`: the name the server gives the model, one per file (`gemma-4-e4b-it-q4_k_m`): a release records the file under it;
 - `LLM_LOCAL_BASE_URL=http://127.0.0.1:8081/v1` and `LLM_LOCAL_STACK=llama.cpp` for `make llm`;
 - `LLM_CLOUD_*`: an OpenAI-compatible cloud endpoint, its model and key;
-- `LLM_PROVIDER_ORDER`: the providers to try, in order (`cloud,local`, or `local` alone).
+- `LLM_PROVIDER_ORDER`: the providers to try, in order (`local,cloud`: the local model first, the cloud as fallback; or `local` alone).
 
 ## Run
 
