@@ -23,9 +23,9 @@ The same 19 scenarios of `evals/scenarios` on each. Costs are from `docs/economi
 
 | Configuration | Quality | Turn, median | First token p50/p95 | Tokens/s | ₽ per dialog | Run |
 | --- | --- | --- | --- | --- | --- | --- |
-| cloud, masked | 19/19 | 3.7 s | 0.44 / 0.54 s | 88.0 | 0.636 | `runs/2026-12-20_1156_cloud-masked` |
+| cloud, masked | 19/19 | 3.7 s | 0.45 / 0.50 s | 81.8 | 0.636 | `runs/2026-12-20_1156_cloud-masked` |
 | local | 19/19 | 10.8 s | 0.11 / 0.13 s | 27.2 | 0.116 | `runs/2026-12-20_1744_local-power` |
-| hybrid v0.6 | 19/19 | 10.2 s | local's, cloud's on complex turns | 27.2 / 88.0 | 0.220 | `runs/2026-12-20_1533_v0.6-hybrid` |
+| hybrid v0.6 | 19/19 | 10.2 s | local's, cloud's on complex turns | 27.2 / 81.8 | 0.220 | `runs/2026-12-20_1533_v0.6-hybrid` |
 
 The configurations haven't changed since these runs, so no new run was needed for the table. Today's gate on v0.6 confirms its row: `runs/2026-12-21_1711_v0.6-acceptance`, 19/19, median 10.9 s.
 
@@ -47,7 +47,7 @@ Today's run took 340.9 s against 230.2 s for v0.6's proving run: some of the clo
 ### Latency: pass
 
 - Artifacts: `runs/bench/q4.json`, `runs/bench/cloud.json`, `docs/benchmarks.md`.
-- The local model shows its first token in 0.11 s (p95 0.13 s) against the cloud's 0.44 s, but writes 27 tokens/s against 88. So the hybrid sends the long complex answers to the cloud: 6–12 s instead of 23–33 s locally (`docs/versions.md`).
+- The local model shows its first token in 0.11 s (p95 0.13 s) against the cloud's 0.45 s, but writes 27 tokens/s against 82. So the hybrid sends the long complex answers to the cloud: 6–12 s instead of 23–33 s locally (`docs/versions.md`).
 
 ```
 make bench LABEL=q4

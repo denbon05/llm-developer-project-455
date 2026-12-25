@@ -26,7 +26,7 @@ One Mac answers a turn in 16.6 s, 217 turns an hour. With 90% of dialogs in 12 d
 | local, two Macs | 19/19 | 10.8 s | 4,638 | 0.116 | `runs/2026-12-20_1744_local-power` |
 | hybrid v0.6, two Macs | 19/19 | 10.2 s | 8,800 | 0.220 | `runs/2026-12-20_1533_v0.6-hybrid` |
 
-Per model call (`llm_calls`, last 24 h): cloud p50 1.27 s, p95 3.55 s; local 3.57 s and 12.87 s. The first token comes in 0.44 s and 0.11 s (`docs/benchmarks.md`).
+Per model call (`llm_calls`, last 24 h): cloud p50 1.27 s, p95 3.55 s; local 3.57 s and 12.87 s. The first token comes in 0.45 s and 0.11 s (`docs/benchmarks.md`).
 
 ## Break-even
 
