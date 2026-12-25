@@ -35,8 +35,25 @@ EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 ACCOUNT_NUMBER = re.compile(r"\b\d(?: ?\d){19}\b")
 # Four groups of four, with the same separator or none.
 CARD_NUMBER = re.compile(r"\b\d{4}([ -]?)\d{4}\1\d{4}\1\d{4}\b")
-# I18N: Russian numbers, +7 or 8 and ten digits; EU numbers have other lengths.
-PHONE = re.compile(r"(?<!\d)(?:\+7|8)[ (-]*\d{3}[ )-]*\d{3}[ -]*\d{2}[ -]*\d{2}(?!\d)")
+# A number copied from a document may have non-breaking spaces and long dashes.
+PHONE_SEPARATOR = r"[ \u00a0()\-\u2010-\u2014]"
+# I18N: the last seven digits as Russians split them: 123-45-67, 123.45.67 or
+# 12-34-567. Amounts are split by thousands, and a dot next to another separator
+# is an amount with a date: «900 000 01.10.26», «900 000 2026-10-01».
+PHONE_LAST_DIGITS = (
+    rf"(?:\d\d\d(?:{PHONE_SEPARATOR}*\d\d{PHONE_SEPARATOR}*\d\d|\.\d\d\.?\d\d)"
+    rf"|\d\d{PHONE_SEPARATOR}+\d\d{PHONE_SEPARATOR}+\d\d\d)(?!\d|-\d\d-?\d\d)"
+)
+# I18N: Russian numbers have ten digits after the country code; EU numbers have
+# other lengths. An area code in brackets has three to five of them, so any split
+# is a phone there: «8 (495) 123-45-67», «8 (38822) 2-34-56».
+PHONE_WITH_COUNTRY_CODE = re.compile(
+    rf"(?<!\d)(?:\+?7|8)(?:[ \u00a0-]?\((?:{PHONE_SEPARATOR}*\d){{10}}(?!\d)"
+    rf"|(?:{PHONE_SEPARATOR}*|\.)\d\d\d(?:{PHONE_SEPARATOR}*|\.){PHONE_LAST_DIGITS})"
+)
+# I18N: Russian mobile numbers start with 9. After the pattern above: in «900000
+# 8916 123 45 67» the amount and the first digits of the phone would read as one.
+MOBILE_PHONE = re.compile(rf"(?<!\d)9\d\d(?:{PHONE_SEPARATOR}*|\.){PHONE_LAST_DIGITS}")
 # I18N: a Russian patronymic (-ович, -евна, -ична) after a first name, with a
 # surname on either side: «Петров Иван Сергеевич», «Мария Ивановна Смирнова».
 FULL_NAME = re.compile(
@@ -79,7 +96,8 @@ class Pseudonymizer:
         # PCI DSS requirement 3.4.1: a card number on display shows at most its
         # first and last digits. We keep the last four, which the tools take.
         text = CARD_NUMBER.sub(lambda match: "•" + match.group()[-4:], text)
-        text = PHONE.sub(self.build_placeholder_replacer("PHONE"), text)
+        for phone_pattern in (PHONE_WITH_COUNTRY_CODE, MOBILE_PHONE):
+            text = phone_pattern.sub(self.build_placeholder_replacer("PHONE"), text)
         # POST-QA: names outside the client dictionary (a bare «Ивану», «Аннушка»)
         # leak; add a NER model (Presidio with spaCy ru_core_news_sm).
         name_patterns = [FULL_NAME, NAME_WITH_INITIAL, self.client_name_pattern]

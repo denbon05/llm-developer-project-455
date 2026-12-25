@@ -6,6 +6,8 @@ Requests to the cloud carry placeholders instead of the client's data, and the c
 
 - `Pseudonymizer`: one per cloud request. `value_by_placeholder` lives in memory for that request only and never goes to the cloud or the log. Placeholders are `[EMAIL_1]`, `[ACCOUNT_1]`, `[PHONE_1]`, `[NAME_1]`; the same value gets the same placeholder within a request. The brackets keep `[NAME_1]` from matching inside `[NAME_11]`.
 - Order matters: email (a phone can sit inside an address), account (16 of its 20 digits would read as a card), card, phone, names.
+- Phones, two patterns. `PHONE_WITH_COUNTRY_CODE`: `+7`, `7` or `8` and ten digits, in any split without dots after an opening bracket, otherwise in a usual one. `MOBILE_PHONE`, after it: ten digits that start with 9. Usual splits end in 123-45-67, 123.45.67 or 12-34-567, so amounts split by thousands («79 161 234 567 ₽») and an amount before a date («900 000 01.10.26») stay. An order number of ten digits that starts with 9 is masked too: the answer gets it back, while a leaked phone can't be taken back.
+- The contacts tool must accept every form that gets masked: the model sees `[PHONE_1]` and can't repair the number. When `normalize_phone` refused ten digits, the model made up another phone for the card, so it adds the 7 to a mobile number itself (`test_contacts_tool_takes_every_masked_phone`).
 - A full card number (four groups of four, one separator or none) becomes `•NNNN` and stays so: the action tools take the last four (`normalize_mask`), and PCI DSS 3.4.1 allows showing them. The mask `•4417` itself is not personal data and stays.
 - Names, three rules: a full name with a patronymic (surname on either side), a name with an initial («Ивану К.» in the mock transactions), and the client dictionary from `store.clients_all_names()`, read on every cloud request. A dictionary name loses its final «а/я/й/ь» (names over three letters), then up to three letters may follow, case ignored: «Анна» matches «Анне» and «анну», «аннулировать» stays. The rules and the phone and account formats are Russian: `# I18N:`.
 - `Pseudonymizer.mask_messages` returns copies: `content` (a string or text parts) and `tool_calls[].function.arguments` are masked. System prompts and tool results are messages too. The template's module-level `mask_messages` became this method: nothing imports it.
@@ -22,9 +24,9 @@ Requests to the cloud carry placeholders instead of the client's data, and the c
 
 ## Measuring
 
-- `evals/pii_cases.json`, 15 cases. The format comes from the step (`cases` of `id`, `text`, `must_mask`, `must_keep`), and smoke 10 reads the file by this path. Besides the five kinds of data, the cases hold records simple rules miss (a phone with brackets and spaces, an upper-case email, a JSON tool result) and text that must stay (the card mask, amounts, dates, ids, «аннулировать»).
+- `evals/pii_cases.json`, 27 cases. The format comes from the step (`cases` of `id`, `text`, `must_mask`, `must_keep`), and smoke 10 reads the file by this path. Besides the five kinds of data, the cases hold records simple rules miss (phones without a country code, with dots or non-breaking spaces, an upper-case email, a JSON tool result) and text that must stay (the card mask, amounts, also ones as long as a phone, dates, order numbers, ids, «аннулировать»).
 - The rules are deterministic, so this is a test: every case must pass (post-QA backlog item 20). A NER model may make part of it an eval.
-- `uv run python -m evals.pii_check`: recall 15/15, precision 15/15 (2026-12-20). Smoke 10: 5/5.
+- `uv run python -m evals.pii_check`: recall 27/27, precision 27/27 (2026-12-25). Smoke 10: 5/5.
 - Unit tests: `tests/unit/test_anonymizer.py` runs an agent through the wrapper against an echo server, which gets placeholders while the tool and the final answer get the values; it also checks that `with_options` stays masked and other client APIs aren't reachable. `test_only_the_cloud_gets_masked_requests` in `test_providers.py` checks the wiring.
 
 ## Results
@@ -36,6 +38,10 @@ Requests to the cloud carry placeholders instead of the client's data, and the c
 ## Known issues
 
 - Names outside the dictionary leak: a third party's bare first name («Посмотри мой последний перевод Абалбеку», «Ивану»), diminutives («Аннушка»). Post-QA: a NER model (backlog item 28). A leaking case can't go into `pii_cases.json`: smoke 10 would turn red.
+- Phones that leak: foreign ones, landlines without a country code («495 123-45-67») or with a longer area code and no brackets («8 4012 12-34-56») or with dots after them («8 (4012) 12.34.56»), and unusual splits («8 916 12-345-67»).
+- Two kinds of text read as a phone: a card mask that starts with 7 or 8 with a seven-digit amount written together right after it («•8902 3000000 ₽»), and a 7 or 8 before a bracket with ten digits («операций 8 (2026-10-10 12:30)»). Nothing leaks and the answer gets the text back, but the cloud doesn't see it.
+- A phone next to a full card number with only spaces between them reads as an account number: some of its digits leak. With a comma or a word between them both are masked.
+- The example number in the contacts tool's errors («+7 900 123-45-67») reaches the cloud as a placeholder too, so the model can't read the format from it.
 - The dictionary holds every client's name. With many clients, names that are also words (Вера, Надежда) get masked in ordinary text. Post-QA: mask the session client's own values instead.
 - `FULL_NAME` takes a capitalized word right before «Имя Отчество» as a surname: in «Здравствуйте Иван Сергеевич» the greeting is masked too. The answer gets it back, but the cloud doesn't see it.
 - A placeholder the model changes (`[EMAIL 1]`) is not restored: the client sees it, or the tool refuses the value. Not seen in the runs. The model may also write around one: for «мои переводы Борису нр тел +7 (916) 555-0198» a routed turn's task came back as «по номеру телефона ••••-•+7 (916) 555-0198». The masking writes one bullet and four digits, so the bullets are the model's.

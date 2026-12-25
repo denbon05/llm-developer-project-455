@@ -139,6 +139,10 @@ def normalize_phone(raw: str | None) -> str | None:
     if raw is None or raw == "":
         return None
     digits = "".join(ch for ch in raw if ch.isdigit())
+    # I18N: a Russian mobile number without the country code. The cloud model sees
+    # a placeholder instead of the number, so it can't add the code itself.
+    if len(digits) == 10 and digits.startswith("9"):
+        digits = "7" + digits
     if len(digits) != 11:
         raise ActionError(
             "bad_phone", "телефон — 11 цифр", matches="+7 900 123-45-67"

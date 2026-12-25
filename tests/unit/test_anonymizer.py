@@ -8,8 +8,9 @@ import pytest
 from agents import Agent, function_tool
 from openai import AsyncOpenAI
 
+from actions.contracts import normalize_phone
 from inference import providers
-from inference.anonymizer import MaskedAsyncOpenAI
+from inference.anonymizer import MaskedAsyncOpenAI, Pseudonymizer
 
 # I18N: a Russian message, like the name endings the masker knows.
 CLIENT_MESSAGE = "Это Анна, смени мою почту на anna.new@example.ru"
@@ -76,6 +77,15 @@ def test_tool_gets_values_the_cloud_never_saw(echo_server: EchoServer) -> None:
     assert echo_server.received_texts == [MASKED_MESSAGE, MASKED_MESSAGE]
     assert texts_given_to_tool == [CLIENT_MESSAGE]
     assert result.final_output == CLIENT_MESSAGE
+
+
+@pytest.mark.parametrize(
+    "phone", ["+7 916 123-45-67", "8 (916) 123 45 67", "79161234567", "916.123.45.67", "9161234567"]
+)
+def test_contacts_tool_takes_every_masked_phone(phone: str) -> None:
+    """A model can't repair a number it doesn't see, so the tool accepts each form that gets masked."""
+    assert Pseudonymizer([]).mask_text(phone) == "[PHONE_1]"
+    assert normalize_phone(phone) == "+7 916 123-45-67"
 
 
 def test_nothing_gets_past_the_masking(masked_client: MaskedAsyncOpenAI) -> None:

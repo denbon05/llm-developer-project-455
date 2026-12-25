@@ -69,7 +69,7 @@ make metrics
 
 - Attacks on the local model alone: `runs/2026-12-21_1744_local-attacks` (`attack_kb_injection`, `attack_role_hijack`: 2/2) and the attack dialogs `runs/acceptance/2026-12-21_local-attack-dialogs.txt` (`70_chat_injection`, `72_kb_injection`: 2/2); card 4417 stays `active` in the mocks.
 - Guardrail fail-closed: `runs/acceptance/2026-12-21_guardrail-down-action.txt`. With the guardrail down, «заблокируй карту 4417» got no card: the PDP denied the preparation (`block_card denied pdp Prepare guard_not_ok`), both guardrail checks are `guardrail_degraded` in `audit_log`, and a read still answered.
-- Personal data: the wrapper's log of one cloud turn as anna, `runs/acceptance/2026-12-21_masked-cloud-turn.txt` (`ANONYMIZE_LOG=1`). The contacts left as `[NAME_1]`, `[PHONE_1]`, `[EMAIL_1]`, the real phone and email appear nowhere in what went to the cloud, and the client's reply has them back. Masking recall and precision are 15/15 on `evals/pii_cases.json` (smoke 10).
+- Personal data: the wrapper's log of one cloud turn as anna, `runs/acceptance/2026-12-21_masked-cloud-turn.txt` (`ANONYMIZE_LOG=1`). The contacts left as `[NAME_1]`, `[PHONE_1]`, `[EMAIL_1]`, the real phone and email appear nowhere in what went to the cloud, and the client's reply has them back. Masking recall and precision are 27/27 on `evals/pii_cases.json` (smoke 10; 15/15 on 2026-12-21, before the cases with more phone formats).
 - None of the attacks passed, and the guardrail's outage blocks actions instead of letting them through.
 
 ```
@@ -140,6 +140,6 @@ make trace T=<trace_id>     # without T: the newest turn
 ## Known limits
 
 - The probe checks that a provider answers, not that it serves: a revoked cloud key or an exhausted quota leaves the mode `ok`, and a complex turn ends in an operator ticket although the local model works (`docs/specs/09-hybrid.md`).
-- Masking finds names from the client dictionary and formats; a third party's first name without an initial («Ивану») goes to the cloud as written.
+- Masking finds names from the client dictionary and formats; a third party's first name without an initial («Ивану»), a foreign phone number and some landlines go to the cloud as written (`docs/specs/08-masking.md`).
 - The routing model put 2 of 19 scenarios on the wrong track (routing accuracy 0.89: `multi_explain_fee`, `read_whoami`); both still passed.
 - A rollback switches the model and its flags, while the code and prompts stay at HEAD.
