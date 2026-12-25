@@ -4,7 +4,7 @@
 
 ## Accepted configuration
 
-v0.6 from `versions.json`: the base Gemma 4 E4B Q4_K_M on llama.cpp, `LLM_PROVIDER_ORDER=local,cloud`, `ROUTING_MODE=prompt`, `ANONYMIZE_CLOUD=1`. The routing settings are not part of a release (backlog: a release records its routing), so every command in the report exports them: `LLM_PROVIDER_ORDER=local,cloud ROUTING_MODE=prompt make up`. `.env.example` has `LLM_PROVIDER_ORDER=local,cloud`, the local model first; `ROUTING_MODE` stays `off` there until QA.
+v0.6 from `versions.json`: the base Gemma 4 E4B Q4_K_M on llama.cpp, `LLM_PROVIDER_ORDER=local,cloud`, `ROUTING_MODE=prompt`, `ANONYMIZE_CLOUD=1`. The routing settings are not part of a release (backlog: a release records its routing), so every command in the report exports them: `LLM_PROVIDER_ORDER=local,cloud ROUTING_MODE=prompt make up`. `.env.example` has the same three values, so a stack set up from the README has the accepted routing.
 
 ## Evidence
 
@@ -35,5 +35,5 @@ v0.6 from `versions.json`: the base Gemma 4 E4B Q4_K_M on llama.cpp, `LLM_PROVID
 - `make trace` shows one turn, and a card spans two: the card's turn has the model and tool calls, the «да» turn only the `audit_log` record; nothing links the two (445's `make trace` follows the idempotency key).
 - `make verify`'s `sha256_matches` hashes the file at the released path, not the one the server loaded: with another path served it stays green, and the server's model file and chat template catch the change.
 - `make verify` still runs its smoke evals after a file check failed (`# POST-QA:` in `scripts/check_version.py`).
-- The pre-push hook's gate runs with the pushing shell's settings, so `.env`'s `local` and `off` unless the two variables are exported.
+- The pre-push hook's gate runs with the pushing shell's settings: `.env`'s, unless the two variables are exported.
 - On 2026-12-21 single cloud calls took up to 57 s: the acceptance run took 340.9 s against 230.2 s for v0.6's proving run, with the same calls and scores.

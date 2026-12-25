@@ -4,7 +4,7 @@ The local model serves the usual turns, the cloud gets the complex ones masked, 
 
 ## Hybrid route
 
-- `LLM_PROVIDER_ORDER=local,cloud` and `ROUTING_MODE=prompt`, the mode step 7 chose. `.env` keeps `local` and `off`: export both for the stack and for eval runs.
+- `LLM_PROVIDER_ORDER=local,cloud` and `ROUTING_MODE=prompt`, the mode step 7 chose. `.env.example` has both; with other values in `.env`, export them for the stack and for eval runs.
 - `router.PROVIDER_BY_TRACK` sends `complex` to the cloud and the rest to the local model. `llm_calls.provider` shows it per agent call: the complex turn of `data/dialogs/100_hybrid_route.yaml` ran planner, ops, kb and editor on the cloud, the read and kb dialogs on the local model (2026-12-20).
 
 ## Modes

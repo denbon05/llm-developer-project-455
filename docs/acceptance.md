@@ -6,7 +6,7 @@ Acceptance of the bank chat on 2026-12-21, row by row along the release checklis
 
 v0.6 is the hybrid: the base Gemma 4 E4B Q4_K_M on llama.cpp answers the usual turns, complex questions go masked to `gemini-3.5-flash-lite` on Vertex AI, and either side covers when the other fails. Its record is in `versions.json` and `docs/versions.md`.
 
-The release doesn't record its routing settings, so every command below that starts the stack or runs an eval sets them (`.env.example` has the order, not the routing mode):
+The release doesn't record its routing settings, so every command below that starts the stack or runs an eval sets them, whatever `.env` has (`.env.example` has the same values):
 
 ```
 export LLM_PROVIDER_ORDER=local,cloud ROUTING_MODE=prompt

@@ -47,7 +47,10 @@ In `.env`, fill in the providers:
 - `LLM_LOCAL_MODEL`: the name the server gives the model, one per file (`gemma-4-e4b-it-q4_k_m`): a release records the file under it;
 - `LLM_LOCAL_BASE_URL=http://127.0.0.1:8081/v1` and `LLM_LOCAL_STACK=llama.cpp` for `make llm`;
 - `LLM_CLOUD_*`: an OpenAI-compatible cloud endpoint, its model and key;
-- `LLM_PROVIDER_ORDER`: the providers to try, in order (`local,cloud`: the local model first, the cloud as fallback; or `local` alone).
+- `LLM_PROVIDER_ORDER`: the providers to try, in order (`local,cloud`: the local model first, the cloud as fallback; or `local` alone);
+- `ROUTING_MODE`: `prompt` sends complex questions to the cloud and the rest to the local model; `off` sends every question to the first provider in the order.
+
+`.env.example` already has `LLM_PROVIDER_ORDER=local,cloud`, `ROUTING_MODE=prompt` and `ANONYMIZE_CLOUD=1`, the settings [v0.6 was accepted with](docs/acceptance.md).
 
 ## Run
 
@@ -77,7 +80,7 @@ make gate            # every eval scenario on the running stack, compared with e
 make scenarios       # multi-turn dialogs on the running stack
 ```
 
-`make gate` and `make scenarios` call the real models: run them with one provider in `LLM_PROVIDER_ORDER` to measure that provider. `make hooks` makes `git push` run the gate first.
+`make gate` and `make scenarios` call the real models: run them with one provider in `LLM_PROVIDER_ORDER` and `ROUTING_MODE=off` to measure that provider. `make hooks` makes `git push` run the gate first.
 
 ## Fine-tuning
 
